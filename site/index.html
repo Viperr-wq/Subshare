@@ -11,7 +11,7 @@
     <title data-t>SubShare — делите подписки с друзьями</title>
     <meta
       name="description"
-      content="SubShare считает доли в семейных и групповых подписках, выставляет счета и напоминает об оплате в Telegram. Бесплатно."
+      content="SubShare считает доли в семейных и групповых подписках, выставляет счета и напоминает об оплате в Telegram."
     />
     <meta name="theme-color" content="#101727" />
     <link rel="icon" href="favicon.png" />
@@ -50,7 +50,7 @@
       <section class="hero" id="top">
         <div class="container hero-grid">
           <div>
-            <p class="badge" data-t>Бесплатно · Android и браузер · Рус, Қаз, Eng</p>
+            <p class="badge" data-t>Android и браузер · Рус, Қаз, Eng</p>
             <h1 data-t>Делите подписки, а не нервы</h1>
             <p class="lead" data-t>
               SubShare считает доли в семейных тарифах Netflix, Spotify, YouTube и других подписок,
@@ -175,7 +175,11 @@
             <div class="download">
               <h3 data-t>Android</h3>
               <p data-t>Приложения пока нет в Google Play — скачайте установочный файл (APK) здесь.</p>
-              <a class="btn btn-primary" data-apk href="#" data-t>Скачать APK</a>
+              <!-- Цена и «оплачено до …» — с сервера (см. «Оплата приложения» в script.js) -->
+              <p class="price-line" id="apk-price" hidden></p>
+              <button type="button" class="btn btn-primary" data-download data-t>Скачать APK</button>
+              <p class="access-status" id="access-status" hidden></p>
+              <button type="button" class="link link-light" id="renew" hidden data-t>Продлить на месяц</button>
               <ol class="mini-steps">
                 <li data-t>Откройте скачанный файл SubShare.apk</li>
                 <li data-t>Если Android спросит — разрешите установку из браузера</li>
@@ -198,8 +202,12 @@
         <div class="container narrow">
           <h2 data-t>Вопросы и ответы</h2>
           <details>
-            <summary data-t>Это бесплатно?</summary>
-            <p data-t>Да. SubShare бесплатный: без рекламы, подписок и комиссий.</p>
+            <summary data-t>Сколько это стоит?</summary>
+            <p data-t>
+              Веб-версия — бесплатно. Приложение для Android — 490 ₸ в месяц: перед скачиванием переведите
+              их на Kaspi по номеру, который покажет сайт. Если аккаунт у вас был ещё до появления оплаты,
+              приложение для вас бесплатно. Рекламы и комиссий нет.
+            </p>
           </details>
           <details>
             <summary data-t>Деньги проходят через SubShare?</summary>
@@ -257,6 +265,7 @@
       <div data-step="choose">
         <h2 data-t>Аккаунт SubShare</h2>
         <p data-t>Как удобнее зарегистрироваться?</p>
+        <p class="form-note" id="login-for-download" hidden data-t>Сначала войдите — оплата приложения привязывается к аккаунту.</p>
         <button type="button" class="btn btn-primary btn-wide" id="choose-telegram" data-t>Через Telegram</button>
         <button type="button" class="btn btn-light btn-wide" id="choose-email" data-t>По почте</button>
         <p class="hint">
@@ -334,7 +343,31 @@
         <h2><span data-t>Готово!</span> <span id="login-name"></span></h2>
         <p data-t>Аккаунт SubShare готов. Пользуйтесь им в браузере или в приложении для Android.</p>
         <a class="btn btn-primary btn-wide" data-app="" href="/app/" data-t>Открыть веб-версию</a>
-        <a class="btn btn-light btn-wide" data-apk href="#" data-t>Скачать для Android</a>
+        <button type="button" class="btn btn-light btn-wide" data-download data-t>Скачать для Android</button>
+      </div>
+
+      <!-- Оплата приложения для Android (см. «Оплата приложения» в script.js) -->
+      <div data-step="checking">
+        <h2 data-t>SubShare для Android</h2>
+        <p class="wait"><span class="spinner"></span><span data-t>Проверяем оплату…</span></p>
+      </div>
+
+      <div data-step="pay">
+        <h2 data-t>SubShare для Android</h2>
+        <p id="pay-text"></p>
+        <p class="pay-phone"><b id="pay-phone"></b></p>
+        <p class="pay-name" id="pay-name" hidden></p>
+        <button type="button" class="btn btn-light btn-wide" id="pay-copy" data-t>Скопировать номер</button>
+        <p class="pay-next" data-t>Потом нажмите «Я перевёл» — скачивание начнётся сразу, а команда проверит перевод в течение дня.</p>
+        <button type="button" class="btn btn-primary btn-wide" id="pay-sent" data-t>Я перевёл</button>
+        <p class="form-error" id="pay-error" hidden></p>
+      </div>
+
+      <div data-step="paid">
+        <span class="done-icon" aria-hidden="true">✓</span>
+        <h2 data-t>Спасибо!</h2>
+        <p id="paid-text"></p>
+        <a class="btn btn-primary btn-wide" data-apk href="#" data-t>Скачать APK</a>
       </div>
 
       <div data-step="error">

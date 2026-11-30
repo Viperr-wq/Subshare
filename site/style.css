@@ -682,7 +682,8 @@ details p {
 }
 
 /* На шаге «Готово» вместо логотипа — галочка */
-.dialog:has([data-step="done"]:not([hidden])) .logo-big {
+.dialog:has([data-step="done"]:not([hidden])) .logo-big,
+.dialog:has([data-step="paid"]:not([hidden])) .logo-big {
   display: none;
 }
 
@@ -969,4 +970,85 @@ tr:last-child td {
   .spinner {
     animation: none;
   }
+}
+
+/* ---------- Оплата приложения для Android ---------- */
+
+/* «490 ₸ в месяц · оплата переводом на Kaspi» над кнопкой «Скачать APK» */
+.price-line {
+  margin: 4px 0 14px;
+  font-weight: 600;
+}
+
+.download:first-child .price-line {
+  color: #fff;
+}
+
+/* «Оплачено до …» под кнопкой и кнопка-ссылка «Продлить на месяц» */
+.access-status {
+  margin-top: 12px !important;
+  font-size: 14.5px;
+}
+
+.link-light {
+  display: inline-block;
+  margin: 4px 0 0;
+  padding: 0;
+  color: #fff;
+  text-decoration: underline;
+}
+
+/* Номер для перевода — крупно, его переписывают в банке */
+.pay-phone {
+  margin: 14px 0 4px !important;
+  font: 700 24px var(--heading);
+  color: var(--midnight) !important;
+  letter-spacing: 0.02em;
+}
+
+.pay-name {
+  margin-bottom: 14px !important;
+  font-size: 14.5px;
+}
+
+.pay-next {
+  margin: 16px 0 !important;
+  font-size: 14.5px;
+}
+
+.form-note {
+  margin: 0 0 14px !important;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: rgba(57, 89, 191, 0.08);
+  font-size: 14px;
+}
+
+/* Страница команды: подсказка и кнопки «Пришло» / «Не пришло» в таблице */
+.admin-note {
+  max-width: 760px;
+  color: var(--muted);
+  font-size: 14.5px;
+  line-height: 1.6;
+}
+
+.spaced {
+  margin-top: 16px;
+}
+
+td .btn + .btn {
+  margin-left: 6px;
+}
+
+/* Текст анкеты или последние сообщения в жалобе: с переносами строк, не шире 420px */
+td.report-details {
+  min-width: 260px;
+  max-width: 420px;
+  white-space: pre-line;
+  line-height: 1.5;
+}
+
+/* Светлая маленькая кнопка («Не пришло»): при наведении остаётся светлой */
+.btn-light.btn-small:hover {
+  background: #e1e7fb;
 }

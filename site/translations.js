@@ -8,7 +8,6 @@ const TRANSLATIONS = {
   "Вопросы": ["Сұрақтар", "FAQ"],
   "Войти": ["Кіру", "Sign in"],
   "Открыть SubShare": ["SubShare-ді ашу", "Open SubShare"],
-  "Бесплатно · Android и браузер · Рус, Қаз, Eng": ["Тегін · Android және браузер · Рус, Қаз, Eng", "Free · Android and browser · Рус, Қаз, Eng"],
   "Делите подписки, а не нервы": ["Жазылымды бөлісіңіз, жүйкені емес", "Share subscriptions, not stress"],
   "SubShare считает доли в семейных тарифах Netflix, Spotify, YouTube и других подписок, каждый месяц выставляет счета и сам напоминает друзьям об оплате в Telegram.": [
     "SubShare Netflix, Spotify, YouTube және басқа жазылымдардың отбасылық тарифтеріндегі үлестерді есептейді, ай сайын шот шығарады және достарыңызға төлемді Telegram-да өзі еске салады.",
@@ -88,8 +87,6 @@ const TRANSLATIONS = {
 
   // Вопросы и ответы
   "Вопросы и ответы": ["Сұрақтар мен жауаптар", "Questions and answers"],
-  "Это бесплатно?": ["Бұл тегін бе?", "Is it free?"],
-  "Да. SubShare бесплатный: без рекламы, подписок и комиссий.": ["Иә. SubShare тегін: жарнамасыз, жазылымсыз және комиссиясыз.", "Yes. SubShare is free: no ads, no fees, no commissions."],
   "Деньги проходят через SubShare?": ["Ақша SubShare арқылы өте ме?", "Does money go through SubShare?"],
   "Нет. Участники переводят свою долю владельцу группы напрямую — через Kaspi или любой банк по номеру телефона. В SubShare перевод только отмечается.": [
     "Жоқ. Қатысушылар өз үлесін топ иесіне тікелей аударады — Kaspi немесе кез келген банк арқылы телефон нөмірі бойынша. SubShare-де аударым тек белгіленеді.",
@@ -176,4 +173,26 @@ const TRANSLATIONS = {
   "Регистрация за минуту — через Telegram или по почте": ["Бір минутта тіркелу — Telegram немесе пошта арқылы", "Sign up in a minute — with Telegram or email"],
   "Как зарегистрироваться?": ["Қалай тіркелуге болады?", "How do I sign up?"],
   "Через Telegram: он сам подтвердит ваш номер, пароль не нужен, а бот будет напоминать об оплате. Или по почте: придёт письмо с кодом, а входить вы будете по почте и паролю.": ["Telegram арқылы: ол нөміріңізді өзі растайды, құпиясөз керек емес, ал бот төлем туралы еске салып отырады. Немесе пошта арқылы: кодпен хат келеді, ал кейін пошта мен құпиясөз арқылы кіресіз.", "With Telegram: it confirms your number itself, no password needed, and the bot will remind you about payments. Or with email: you'll get a code by email and then sign in with your email and password."],
+
+  // Оплата приложения для Android (раздел «Скачать», окно оплаты, вопросы)
+  "Android и браузер · Рус, Қаз, Eng": ["Android және браузер · Рус, Қаз, Eng", "Android and browser · Рус, Қаз, Eng"],
+  "Сколько это стоит?": ["Бұл қанша тұрады?", "How much does it cost?"],
+  "Веб-версия — бесплатно. Приложение для Android — 490 ₸ в месяц: перед скачиванием переведите их на Kaspi по номеру, который покажет сайт. Если аккаунт у вас был ещё до появления оплаты, приложение для вас бесплатно. Рекламы и комиссий нет.": ["Веб-нұсқа — тегін. Android қосымшасы — айына 490 ₸: жүктеу алдында оны сайт көрсеткен нөмірге Kaspi арқылы аударыңыз. Егер аккаунтыңыз төлем енгізілгенге дейін болса, қосымша сіз үшін тегін. Жарнама мен комиссия жоқ.", "The web version is free. The Android app costs 490 ₸ a month: before downloading, send it via Kaspi to the number the website shows. If you had an account before payment was introduced, the app is free for you. No ads, no fees."],
+  "{price} в месяц · оплата переводом на Kaspi": ["айына {price} · Kaspi арқылы аударыммен төлеу", "{price} per month · pay by Kaspi transfer"],
+  "Продлить на месяц": ["Бір айға ұзарту", "Renew for a month"],
+  "Для вас приложение бесплатно": ["Қосымша сіз үшін тегін", "The app is free for you"],
+  "Оплачено до {date}": ["{date} дейін төленді", "Paid until {date}"],
+  "Оплачено до {date} · команда проверяет перевод": ["{date} дейін төленді · команда аударымды тексеріп жатыр", "Paid until {date} · the team is checking the transfer"],
+  "Сначала войдите — оплата приложения привязывается к аккаунту.": ["Алдымен кіріңіз — қосымша төлемі аккаунтқа байланады.", "Sign in first — the app payment is linked to your account."],
+  "SubShare для Android": ["Android үшін SubShare", "SubShare for Android"],
+  "Проверяем оплату…": ["Төлемді тексеріп жатырмыз…", "Checking your payment…"],
+  "Приложение стоит {price} в месяц. Переведите {price} по номеру телефона — в Kaspi или любом банке:": ["Қосымша айына {price} тұрады. {price} соманы телефон нөмірі бойынша аударыңыз — Kaspi немесе кез келген банк арқылы:", "The app costs {price} a month. Send {price} by phone number — via Kaspi or any bank:"],
+  "Продлите приложение ещё на месяц: переведите {price} по номеру телефона — в Kaspi или любом банке:": ["Қосымшаны тағы бір айға ұзартыңыз: {price} соманы телефон нөмірі бойынша аударыңыз — Kaspi немесе кез келген банк арқылы:", "Renew the app for another month: send {price} by phone number — via Kaspi or any bank:"],
+  "Получатель: {name}": ["Алушы: {name}", "Recipient: {name}"],
+  "Скопировать номер": ["Нөмірді көшіру", "Copy the number"],
+  "Номер скопирован": ["Нөмір көшірілді", "Number copied"],
+  "Потом нажмите «Я перевёл» — скачивание начнётся сразу, а команда проверит перевод в течение дня.": ["Содан кейін «Аудардым» батырмасын басыңыз — жүктеу бірден басталады, ал команда аударымды бір күн ішінде тексереді.", "Then tap “I've sent it” — the download starts right away, and the team will check the transfer within a day."],
+  "Я перевёл": ["Аудардым", "I've sent it"],
+  "Спасибо!": ["Рақмет!", "Thank you!"],
+  "Оплачено до {date}. Скачивание началось — если нет, нажмите кнопку ниже.": ["{date} дейін төленді. Жүктеу басталды — басталмаса, төмендегі батырманы басыңыз.", "Paid until {date}. The download has started — if not, tap the button below."],
 };

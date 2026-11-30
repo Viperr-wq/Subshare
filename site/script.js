@@ -1,4 +1,4 @@
-// Сайт SubShare: языки, вход через Telegram и ссылки на приложение.
+// Сайт SubShare: языки, вход через Telegram, ссылки на приложение и оплата приложения для Android.
 // Этот файл подключают обе страницы: index.html и admin.html.
 
 // На своём компьютере сайт работает с локальным сервером (fastapi dev) и приложением (npx expo start)
@@ -35,6 +35,10 @@ function t(text, values) {
   return result;
 }
 
+// Тексты, которые собирает script.js (цена, «оплачено до …»), при смене языка пишутся заново:
+// сюда кладём функции, которые их обновляют
+const languageListeners = [];
+
 // Запоминаем русский текст каждого элемента с data-t: он же — ключ перевода
 const texts = [...document.querySelectorAll("[data-t]")].map((el) => [
   el,
@@ -45,6 +49,7 @@ function setLanguage(code) {
   language = code;
   document.documentElement.lang = code;
   for (const [el, russian] of texts) el.innerHTML = t(russian);
+  for (const update of languageListeners) update();
   for (const button of document.querySelectorAll("[data-lang]")) {
     button.setAttribute("aria-pressed", String(button.dataset.lang === code));
   }
@@ -141,11 +146,18 @@ const dialog = document.getElementById("login");
 let step = null; // loading | waiting | done | error
 let attempt = 0; // номер попытки входа: ответы на старые попытки не нужны
 let loginCode = null; // секретный код входа: с ним и с кодом из бота сервер выдаст ключ
+let retryAction = null; // что сделает «Попробовать ещё раз»: снова вход или снова проверка оплаты
+// Оплата приложения для Android (раздел внизу файла)
+let pricing = null; // { enabled, price } с сервера; null — ещё не знаем
+let access = null; // оплачено ли у того, кто вошёл (ответ GET /me/app-access)
+let afterLogin = null; // "download" — после входа продолжить скачивание
 
 function openLogin() {
   // Ждём бота или вводят почту — продолжаем с того же места. Иначе — выбор способа
   if (!["waiting", "email", "code"].includes(step)) showStep("choose");
-  dialog.showModal();
+  // Пришли с кнопки «Скачать»: объясняем, зачем входить
+  document.getElementById("login-for-download").hidden = afterLogin !== "download";
+  if (!dialog.open) dialog.showModal();
 }
 
 function showStep(name) {
@@ -153,9 +165,11 @@ function showStep(name) {
   for (const part of dialog.querySelectorAll("[data-step]")) part.hidden = part.dataset.step !== name;
 }
 
-function showError(message) {
+// retry — что сделает «Попробовать ещё раз»: обычно снова вход через Telegram
+function showError(message, retry = startLogin) {
   document.getElementById("login-error").textContent = message;
-  document.getElementById("login-demo").hidden = !LOCAL;
+  document.getElementById("login-demo").hidden = !(LOCAL && retry === startLogin);
+  retryAction = retry;
   showStep("error");
 }
 
@@ -201,6 +215,11 @@ function finishLogin({ token, user }) {
   writeStorage(SESSION_KEY, JSON.stringify({ token, user }));
   showSignedIn();
   document.getElementById("login-name").textContent = user.name; // textContent: имя из Telegram — не HTML
+  loadAccess();
+  if (afterLogin === "download") {
+    startDownload(); // входили, чтобы скачать приложение, — сразу к оплате
+    return;
+  }
   showStep("done");
   if (!dialog.open) dialog.showModal();
 }
@@ -224,7 +243,11 @@ if (dialog) {
   dialog.addEventListener("click", (event) => {
     if (event.target === dialog) dialog.close();
   });
-  document.getElementById("login-retry").addEventListener("click", startLogin);
+  // Окно закрыли — скачивание после входа больше не ждём
+  dialog.addEventListener("close", () => {
+    afterLogin = null;
+  });
+  document.getElementById("login-retry").addEventListener("click", () => retryAction());
   document.getElementById("login-demo").addEventListener("click", async () => {
     try {
       finishLogin(await api("POST", "/login", { phone: "+77010000001", password: "demo2026" }));
@@ -342,6 +365,166 @@ if (emailForm) {
     })
   );
   document.getElementById("code-back").addEventListener("click", () => showStep("email"));
+}
+
+// ---------- Оплата приложения для Android ----------
+// Приложение для Android платное: человек переводит цену месяца команде на Kaspi по номеру
+// и нажимает «Я перевёл» — скачивание начинается сразу, а команда проверяет перевод на admin.html.
+// Оплата привязана к аккаунту, поэтому сначала нужно войти. На сервере не задан номер
+// (KASPI_PHONE, на своём компьютере) — оплата выключена и APK скачивается сразу.
+
+// 490 → «490 ₸», 1500 → «1 500 ₸» — как format_tenge на сервере
+function formatTenge(amount) {
+  return `${String(amount).replace(/\B(?=(\d{3})+(?!\d))/g, " ")} ₸`;
+}
+
+// «2026-12-31» → «31.12.2026»
+function formatDate(isoDate) {
+  return isoDate.split("-").reverse().join(".");
+}
+
+// +77011234567 → +7 701 123 45 67
+function formatPhone(phone) {
+  return phone.replace(/^\+7(\d{3})(\d{3})(\d{2})(\d{2})$/, "+7 $1 $2 $3 $4");
+}
+
+// Цена у кнопки «Скачать APK» — её видно и без входа
+async function loadPricing() {
+  try {
+    pricing = await api("GET", "/pricing");
+  } catch {
+    return; // сервер ещё просыпается или нет сети — цену узнаем, когда нажмут «Скачать»
+  }
+  showPricing();
+}
+
+function showPricing() {
+  const line = document.getElementById("apk-price");
+  if (!line || !pricing) return;
+  line.textContent = t("{price} в месяц · оплата переводом на Kaspi", { price: formatTenge(pricing.price) });
+  line.hidden = !pricing.enabled;
+}
+
+// Под кнопкой: «Оплачено до …» и «Продлить на месяц» — у тех, кто вошёл
+async function loadAccess() {
+  const session = getSession();
+  if (!session || !document.getElementById("access-status")) return;
+  try {
+    access = await api("GET", "/me/app-access", null, session.token);
+  } catch {
+    return; // не страшно: проверим при нажатии «Скачать»
+  }
+  showAccessStatus();
+}
+
+function showAccessStatus() {
+  const status = document.getElementById("access-status");
+  if (!status || !access) return;
+  let text = "";
+  if (access.enabled && access.free) text = t("Для вас приложение бесплатно");
+  else if (access.enabled && access.paid_until && access.waiting) {
+    text = t("Оплачено до {date} · команда проверяет перевод", { date: formatDate(access.paid_until) });
+  } else if (access.enabled && access.paid_until) {
+    text = t("Оплачено до {date}", { date: formatDate(access.paid_until) });
+  }
+  status.textContent = text;
+  status.hidden = !text;
+  // Продлить можно заранее: новый месяц начнётся, когда кончится оплаченный
+  document.getElementById("renew").hidden = !(access.enabled && !access.free && access.paid_until && !access.waiting);
+}
+
+// «Скачать APK»: можно скачивать — скачиваем, иначе показываем, как оплатить.
+// renew = true — «Продлить на месяц»: сразу к оплате, даже если ещё оплачено
+async function startDownload(renew = false) {
+  if (pricing && !pricing.enabled) {
+    if (dialog.open) dialog.close();
+    location.href = APK_URL; // приложение бесплатное
+    return;
+  }
+  const session = getSession();
+  if (!session) {
+    afterLogin = "download";
+    openLogin();
+    return;
+  }
+  afterLogin = null;
+  showStep("checking");
+  if (!dialog.open) dialog.showModal();
+  try {
+    access = await api("GET", "/me/app-access", null, session.token);
+  } catch (e) {
+    if (e.status === 401) {
+      // Ключ входа больше не действует — входим заново, потом продолжим
+      writeStorage(SESSION_KEY, null);
+      showSignedIn();
+      afterLogin = "download";
+      openLogin();
+    } else {
+      showError(e.message, () => startDownload(renew));
+    }
+    return;
+  }
+  showAccessStatus();
+  if (access.can_download && !renew) {
+    dialog.close();
+    location.href = APK_URL;
+    return;
+  }
+  showPayment();
+}
+
+// Шаг «Переведите … по номеру …»
+function showPayment() {
+  const price = formatTenge(access.price);
+  document.getElementById("pay-text").textContent = access.paid_until
+    ? t("Продлите приложение ещё на месяц: переведите {price} по номеру телефона — в Kaspi или любом банке:", { price })
+    : t("Приложение стоит {price} в месяц. Переведите {price} по номеру телефона — в Kaspi или любом банке:", { price });
+  document.getElementById("pay-phone").textContent = formatPhone(access.kaspi_phone);
+  const name = document.getElementById("pay-name");
+  name.textContent = t("Получатель: {name}", { name: access.kaspi_name || "" });
+  name.hidden = !access.kaspi_name;
+  document.getElementById("pay-copy").textContent = t("Скопировать номер");
+  showFormError("pay-error", null);
+  showStep("pay");
+}
+
+for (const button of document.querySelectorAll("[data-download]")) {
+  button.addEventListener("click", () => startDownload());
+}
+
+if (document.getElementById("pay-sent")) {
+  document.getElementById("renew").addEventListener("click", () => startDownload(true));
+
+  const copyButton = document.getElementById("pay-copy");
+  copyButton.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(access.kaspi_phone);
+      copyButton.textContent = t("Номер скопирован");
+    } catch {
+      // браузер не дал копировать — номер виден на экране, его можно набрать
+    }
+  });
+
+  const sentButton = document.getElementById("pay-sent");
+  sentButton.addEventListener("click", () =>
+    whileBusy(sentButton, async () => {
+      try {
+        access = await api("POST", "/me/app-access/sent", null, getSession()?.token);
+      } catch (e) {
+        showFormError("pay-error", e.message);
+        return;
+      }
+      showAccessStatus();
+      const date = formatDate(access.paid_until);
+      document.getElementById("paid-text").textContent = t("Оплачено до {date}. Скачивание началось — если нет, нажмите кнопку ниже.", { date });
+      showStep("paid");
+      location.href = APK_URL;
+    })
+  );
+
+  languageListeners.push(showPricing, showAccessStatus);
+  loadPricing();
+  loadAccess();
 }
 
 setLanguage(language);

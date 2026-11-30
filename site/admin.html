@@ -1,6 +1,6 @@
 <!doctype html>
 <!--
-  Статистика для команды SubShare: сколько аккаунтов и кто они.
+  Статистика для команды SubShare: сколько аккаунтов и кто они, оплаты приложения для Android.
   Ссылки на эту страницу на сайте нет. Данные видят только номера из ADMIN_PHONES (DEPLOY.md).
 -->
 <html lang="ru">
@@ -36,6 +36,63 @@
           <div class="stat"><b id="invited">0</b><span>приглашены, ещё не входили</span></div>
           <div class="stat"><b id="groups">0</b><span>групп подписок</span></div>
         </div>
+
+        <h2>Оплата приложения для Android</h2>
+        <p class="admin-note">
+          Найдите перевод в Kaspi (имя отправителя, сумма, время) и нажмите «Пришло». Не нашли — «Не пришло»:
+          человеку придёт сообщение, и он сможет отметить перевод снова. Номер для переводов и цена задаются
+          на сервере: KASPI_PHONE и APP_PRICE (DEPLOY.md).
+        </p>
+        <div class="stat-cards">
+          <div class="stat"><b id="app-waiting">0</b><span>ждут проверки</span></div>
+          <div class="stat"><b id="app-paid">0</b><span>оплат подтверждено</span></div>
+          <div class="stat"><b id="app-payers">0</b><span>человек заплатили</span></div>
+          <div class="stat"><b id="app-total">0 ₸</b><span>получено всего</span></div>
+        </div>
+        <div class="table-wrap spaced">
+          <table>
+            <thead>
+              <tr>
+                <th>Имя</th>
+                <th>Телефон</th>
+                <th>Сумма</th>
+                <th>Отметил перевод</th>
+                <th>Оплачено до</th>
+                <th>Статус</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="app-payments"></tbody>
+          </table>
+        </div>
+        <p class="admin-note" id="app-empty" hidden>Оплат пока нет.</p>
+
+        <h2>Жалобы</h2>
+        <p class="admin-note">
+          Жалобы на анкеты и личные чаты из «Поиска людей». В «Что видно» — текст анкеты или последние
+          сообщения человека, на которого пожаловались. Нарушение — «Удалить анкету» (если она ещё есть)
+          или напишите человеку; разобрались — «Разобрались».
+        </p>
+        <div class="stat-cards">
+          <div class="stat"><b id="reports-open">0</b><span>ждут разбора</span></div>
+        </div>
+        <div class="table-wrap spaced">
+          <table>
+            <thead>
+              <tr>
+                <th>Когда</th>
+                <th>Кто пожаловался</th>
+                <th>На кого</th>
+                <th>Причина</th>
+                <th>Что видно</th>
+                <th>Статус</th>
+                <th></th>
+              </tr>
+            </thead>
+            <tbody id="reports"></tbody>
+          </table>
+        </div>
+        <p class="admin-note" id="reports-empty" hidden>Жалоб пока нет.</p>
 
         <h2>Аккаунты</h2>
         <div class="table-wrap">

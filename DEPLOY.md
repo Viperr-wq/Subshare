@@ -107,16 +107,21 @@ Render берёт код из репозитория на GitHub. Убедите
    - **TELEGRAM_BOT_TOKEN** — ключ бота (шаг 2);
    - **ADMIN_PHONES** — номера команды через запятую, например `+77011234567,+77017654321`.
      Только эти люди увидят статистику на странице `/admin.html`;
-   - **MAIL_SCRIPT_URL** и **MAIL_SECRET** — адрес скрипта Google и секрет (шаг 2а).
+   - **MAIL_SCRIPT_URL** и **MAIL_SECRET** — адрес скрипта Google и секрет (шаг 2а);
+   - **KASPI_PHONE** — номер команды, на который платят за приложение для Android,
+     например `+77011234567`. Пока его нет, APK на сайте скачивается бесплатно;
+   - **KASPI_NAME** — имя получателя, как его покажет банк при переводе (имя и первая буква фамилии):
+     так человек убедится, что переводит куда нужно.
 
-   `CRON_SECRET` Render придумает сам — он понадобится на шаге 6.
+   `CRON_SECRET` Render придумает сам — он понадобится на шаге 6. `APP_PRICE` (цена приложения
+   за месяц, ₸) уже записан в `render.yaml`: 490.
 5. Нажмите **Deploy Blueprint**. Первая сборка займёт 5–10 минут: следить можно
    во вкладке **Logs** каждого сервиса.
 
 **Если сервисы уже созданы раньше** (обновляете старую версию): Render → `subshare-kz-api` →
 **Environment** → **Add Environment Variable** → `TELEGRAM_BOT_TOKEN` = ключ бота →
 **Save, rebuild, and deploy**. Так же добавьте `ADMIN_PHONES` (номера команды через запятую),
-`MAIL_SCRIPT_URL` и `MAIL_SECRET` (шаг 2а).
+`MAIL_SCRIPT_URL` и `MAIL_SECRET` (шаг 2а), `KASPI_PHONE`, `KASPI_NAME` и `APP_PRICE` (`490`).
 `CRON_SECRET` появится сам после синхронизации Blueprint;
 если его нет — добавьте вручную: любая длинная случайная строка из латинских букв и цифр.
 
@@ -132,6 +137,19 @@ Render берёт код из репозитория на GitHub. Убедите
    с этим номером, он увидит группу.
 4. Откройте https://subshare-kz.onrender.com/admin.html — с номера из `ADMIN_PHONES` видно,
    сколько аккаунтов и групп и кто зарегистрировался. Другим номерам страница ответит «нет доступа».
+5. Оплата приложения: на сайте **Скачать APK** → войдите новым аккаунтом → окно покажет цену и номер
+   `KASPI_PHONE` → **Я перевёл** → начнётся скачивание. Команде придёт сообщение от бота, а на
+   `/admin.html` в «Оплата приложения для Android» появится строка: найдите перевод в Kaspi
+   и нажмите **Пришло** (не нашли — **Не пришло**).
+   Цена в «Вопросах и ответах» на сайте написана текстом (`site/index.html` и `site/translations.js`):
+   поменяли `APP_PRICE` — поменяйте и там.
+6. Поиск людей: вторым аккаунтом (например, друга) разместите анкету во вкладке **Поиск** →
+   первым аккаунтом нажмите у неё **Написать** и отправьте сообщение → второму аккаунту бот пришлёт
+   «…пишет вам» со ссылкой на переписку. Пожалуйтесь на анкету (флажок) — жалоба появится
+   на `/admin.html` в разделе «Жалобы», там же её можно разобрать или удалить анкету.
+7. Чат группы: подержите палец на сообщении → **Ответить** — над ответом появится цитата;
+   владельцем → **Закрепить** — сообщение появится вверху чата у всех участников. Проверка
+   колонок `reply_to_id` и `pinned_at`: без `ALTER TABLE` из шага 8 чат группы не откроется.
 
 **Если адрес API отличается.** Render добавляет к имени суффикс, если имя уже занято
 (например, `subshare-kz-api-ab12.onrender.com`). Точный адрес виден в шапке сервиса
@@ -161,7 +179,11 @@ Render берёт код из репозитория на GitHub. Убедите
   - Headers → добавьте заголовок `X-Cron-Secret`, значение — `CRON_SECRET` из
     Render → `subshare-kz-api` → **Environment**.
 
-Проверка: кнопка **Test run** → ответ `200` и текст вроде `{"invoices": 0, "reminders": 0}`.
+Задание 2 ещё и напоминает: должникам — в Telegram или письмом, если человек входит по почте,
+а тем, у кого сегодня последний оплаченный день приложения для Android, — продлить его.
+
+Проверка: кнопка **Test run** → ответ `200` и текст вроде
+`{"invoices": 0, "reminders": 0, "app_reminders": 0}`.
 Ответ `403` — значит, секрет в заголовке не совпадает с `CRON_SECRET`.
 
 ## 7. Как обновлять
@@ -181,7 +203,7 @@ Render берёт код из репозитория на GitHub. Убедите
 1. Neon → ваш проект → **SQL Editor** → выполните:
 
    ```sql
-   DROP TABLE IF EXISTS messages, ratings, payments, memberships, tokens, login_requests, email_codes, subscription_groups, users;
+   DROP TABLE IF EXISTS reports, blocks, direct_messages, listings, app_payments, messages, ratings, payments, memberships, tokens, login_requests, email_codes, subscription_groups, users;
    ```
 
    ⚠️ Это удалит **все** данные на хостинге — всех пользователей, группы и платежи.
@@ -203,10 +225,28 @@ ALTER TABLE login_requests ADD COLUMN IF NOT EXISTS attempts INTEGER NOT NULL DE
 ALTER TABLE payments ADD COLUMN IF NOT EXISTS reminded_on DATE;
 -- Чат групп: до какого сообщения участник уже дочитал (ноябрь 2026)
 ALTER TABLE memberships ADD COLUMN IF NOT EXISTS chat_read_id INTEGER NOT NULL DEFAULT 0;
+-- Ссылка-приглашение в группу и платное приложение для Android (декабрь 2026)
+ALTER TABLE subscription_groups ADD COLUMN IF NOT EXISTS invite_code VARCHAR(20) UNIQUE;
+ALTER TABLE users ADD COLUMN IF NOT EXISTS free_access BOOLEAN NOT NULL DEFAULT FALSE;
+-- Пометка «изменено», ответы и закреплённое сообщение в чатах групп (декабрь 2026)
+ALTER TABLE messages ADD COLUMN IF NOT EXISTS edited_at TIMESTAMP;
+ALTER TABLE messages ADD COLUMN IF NOT EXISTS reply_to_id INTEGER;
+ALTER TABLE messages ADD COLUMN IF NOT EXISTS pinned_at TIMESTAMP;
 ```
 
-Новые таблицы (например, `email_codes`, а для чата и оценок — `messages` и `ratings`)
-сервер создаст сам при запуске.
+**Один раз, в день выкладки платного приложения** (декабрь 2026) — отдельной командой:
+всем, кто зарегистрировался до появления оплаты, приложение остаётся бесплатным.
+
+```sql
+UPDATE users SET free_access = TRUE;
+```
+
+> ⚠️ Эту команду **не повторяйте** при следующих обновлениях: она сделает приложение
+> бесплатным и всем, кто зарегистрировался уже после появления оплаты.
+
+Новые таблицы (например, `email_codes`, для чата и оценок — `messages` и `ratings`,
+для оплаты приложения — `app_payments`, для поиска людей — `listings`, `direct_messages`,
+`blocks` и `reports`) сервер создаст сам при запуске: для них `ALTER TABLE` не нужен.
 
 > ⚠️ Перед тем как вставить команду, очистите окно SQL Editor (**Ctrl+A** → **Delete**):
 > **Run** выполняет всё, что в нём есть, — и старые команды из прошлого раза тоже.

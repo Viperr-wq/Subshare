@@ -1,5 +1,6 @@
-// Страница статистики (admin.html). Вход и запросы к серверу — из script.js.
-// Сервер (GET /admin/stats) отдаёт данные только номерам из ADMIN_PHONES — настройка на Render.
+// Страница статистики (admin.html). Вход, запросы к серверу и formatPhone, formatTenge,
+// formatDate — из script.js. Сервер (GET /admin/stats, /admin/app-payments, /admin/reports)
+// отдаёт данные только номерам из ADMIN_PHONES — настройка на Render.
 
 const statusText = document.getElementById("status");
 const LANGUAGE_NAMES = { ru: "Рус", kk: "Қаз", en: "Eng" };
@@ -56,11 +57,142 @@ async function loadStats() {
     }
   }
   document.getElementById("stats").hidden = false;
+  loadAppPayments();
+  loadReports();
 }
 
-// +77011234567 → +7 701 123 45 67
-function formatPhone(phone) {
-  return phone.replace(/^\+7(\d{3})(\d{3})(\d{2})(\d{2})$/, "+7 $1 $2 $3 $4");
+// ---------- Оплата приложения для Android ----------
+
+const APP_STATUS = { sent: "ждёт проверки", paid: "пришло ✓", rejected: "не пришло" };
+
+async function loadAppPayments() {
+  const empty = document.getElementById("app-empty");
+  let data;
+  try {
+    data = await api("GET", "/admin/app-payments", null, getSession().token);
+  } catch (e) {
+    empty.textContent = e.message;
+    empty.hidden = false;
+    return;
+  }
+  document.getElementById("app-waiting").textContent = data.waiting;
+  document.getElementById("app-paid").textContent = data.paid_count;
+  document.getElementById("app-payers").textContent = data.payers;
+  document.getElementById("app-total").textContent = formatTenge(data.paid_total);
+
+  // textContent, а не innerHTML: имена приходят из Telegram, в них может быть что угодно
+  const rows = document.getElementById("app-payments");
+  rows.replaceChildren();
+  for (const payment of data.payments) {
+    const row = rows.insertRow();
+    for (const value of [
+      payment.user_name,
+      formatPhone(payment.phone),
+      formatTenge(payment.amount),
+      new Date(payment.created_at).toLocaleString("ru-RU", { dateStyle: "short", timeStyle: "short" }),
+      formatDate(payment.paid_until),
+      APP_STATUS[payment.status] || payment.status,
+    ]) {
+      row.insertCell().textContent = value;
+    }
+    // «Пришло» — и для перевода, который сначала не нашли: деньги могли прийти позже
+    const actions = row.insertCell();
+    if (payment.status !== "paid") actions.append(appPaymentButton("Пришло", "confirm", payment));
+    if (payment.status === "sent") actions.append(appPaymentButton("Не пришло", "reject", payment));
+  }
+  empty.textContent = "Оплат пока нет.";
+  empty.hidden = data.payments.length > 0;
+}
+
+function appPaymentButton(title, action, payment) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = action === "confirm" ? "btn btn-small" : "btn btn-light btn-small";
+  button.textContent = title;
+  button.addEventListener("click", () => {
+    if (action === "reject" && !confirm(`${payment.user_name}: перевод не нашли? Человеку придёт сообщение.`)) return;
+    whileBusy(button, async () => {
+      try {
+        await api("POST", `/admin/app-payments/${payment.id}/${action}`, null, getSession().token);
+      } catch (e) {
+        alert(e.message);
+      }
+      await loadAppPayments();
+    });
+  });
+  return button;
+}
+
+// ---------- Жалобы из «Поиска людей» ----------
+
+const REPORT_REASONS = {
+  fraud: "мошенничество",
+  spam: "спам или реклама",
+  rude: "грубость",
+  other: "другое",
+};
+
+async function loadReports() {
+  const empty = document.getElementById("reports-empty");
+  let reports;
+  try {
+    reports = await api("GET", "/admin/reports", null, getSession().token);
+  } catch (e) {
+    empty.textContent = e.message;
+    empty.hidden = false;
+    return;
+  }
+  document.getElementById("reports-open").textContent = reports.filter((r) => !r.resolved).length;
+
+  // textContent, а не innerHTML: имена и тексты пишут сами люди, в них может быть что угодно
+  const rows = document.getElementById("reports");
+  rows.replaceChildren();
+  for (const report of reports) {
+    const row = rows.insertRow();
+    for (const value of [
+      new Date(report.created_at).toLocaleString("ru-RU", { dateStyle: "short", timeStyle: "short" }),
+      report.from_name,
+      `${report.user_name}, ${formatPhone(report.user_phone)}`,
+      REPORT_REASONS[report.reason] || report.reason,
+    ]) {
+      row.insertCell().textContent = value;
+    }
+    const details = row.insertCell();
+    details.className = "report-details";
+    details.textContent = report.details || "—";
+    row.insertCell().textContent = report.resolved ? "разобрались ✓" : "ждёт разбора";
+
+    const actions = row.insertCell();
+    if (report.listing_id) actions.append(reportButton("Удалить анкету", "delete", report));
+    if (!report.resolved) actions.append(reportButton("Разобрались", "resolve", report));
+  }
+  empty.textContent = "Жалоб пока нет.";
+  empty.hidden = reports.length > 0;
+}
+
+// «Удалить анкету» — анкета пропадает из «Поиска», жалобы на неё отмечаются разобранными;
+// «Разобрались» — жалоба уходит из «ждут разбора»
+function reportButton(title, action, report) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = action === "delete" ? "btn btn-small" : "btn btn-light btn-small";
+  button.textContent = title;
+  button.addEventListener("click", () => {
+    if (action === "delete" && !confirm(`Удалить анкету человека ${report.user_name}? Её больше никто не увидит.`)) return;
+    whileBusy(button, async () => {
+      try {
+        if (action === "delete") {
+          await api("DELETE", `/admin/listings/${report.listing_id}`, null, getSession().token);
+        } else {
+          await api("POST", `/admin/reports/${report.id}/resolve`, null, getSession().token);
+        }
+      } catch (e) {
+        alert(e.message);
+      }
+      await loadReports();
+    });
+  });
+  return button;
 }
 
 loadStats();
