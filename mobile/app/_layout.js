@@ -113,6 +113,7 @@ function RootNavigator({ fontsLoaded }) {
           <Stack.Screen name="group/[id]/chat" options={{ title: t("Чат группы") }} />
           <Stack.Screen name="listing/new" options={{ title: t("Новая анкета") }} />
           <Stack.Screen name="listing/[id]" options={{ title: t("Изменить анкету") }} />
+          <Stack.Screen name="chat/new" options={{ title: t("Написать по номеру") }} />
           <Stack.Screen name="chat/[userId]" options={{ title: t("Чат") }} />
         </Stack.Protected>
 

@@ -145,6 +145,8 @@ export const api = {
   getChat: (userId, before) => request("GET", `/chats/${userId}${before ? `?before=${before}` : ""}`),
   sendDirect: (userId, text, replyToId = null) =>
     request("POST", `/chats/${userId}/messages`, { text, reply_to_id: replyToId }),
+  // Первое сообщение по номеру телефона (+7XXXXXXXXXX) → собеседник { id, name }
+  sendDirectByPhone: (phone, text) => request("POST", "/chats/by-phone", { phone, text }),
   inviteToGroup: (userId, groupId) => request("POST", `/chats/${userId}/invite`, { group_id: groupId }),
   joinFromChat: (messageId) => request("POST", `/chats/messages/${messageId}/join`), // → группа
   editDirect: (messageId, text) => request("PATCH", `/chats/messages/${messageId}`, { text }),

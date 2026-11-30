@@ -1,4 +1,5 @@
-// Вкладка «Чаты»: личные переписки с людьми из «Поиска». Сначала — свежие.
+// Вкладка «Чаты»: личные переписки — с авторами анкет из «Поиска» и с теми, кому написали
+// по номеру телефона (кнопка «Написать по номеру»). Сначала — свежие.
 // Пока вкладка открыта, список сам обновляется раз в несколько секунд.
 import { Ionicons } from "@expo/vector-icons";
 import { router, useFocusEffect } from "expo-router";
@@ -49,12 +50,19 @@ export default function ChatsScreen() {
     <Screen safeTop refreshing={refreshing} onRefresh={refresh}>
       <Text style={styles.title}>{t("Чаты")}</Text>
 
+      <Button
+        title={t("Написать по номеру")}
+        icon="keypad-outline"
+        variant="secondary"
+        onPress={() => router.push("/chat/new")}
+      />
+
       {chats.length === 0 ? (
         <Card>
           <EmptyState
             icon="chatbubbles-outline"
             title={t("Пока нет переписок")}
-            text={t("Найдите во вкладке «Поиск» подходящую анкету и напишите её автору — переписка появится здесь.")}
+            text={t("Напишите автору анкеты из «Поиска» или человеку по номеру телефона — переписка появится здесь.")}
             action={
               <Button
                 title={t("К поиску")}

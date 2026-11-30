@@ -19,7 +19,7 @@ const TEXT = {
       ],
       [
         "Кто видит ваши данные",
-        "Участники ваших групп видят ваше имя, долю, статус оплаты и ваши сообщения в чате группы. Номер владельца группы видят её участники — чтобы перевести деньги. Оценки анонимны: участники видят только среднюю оценку человека и число оценок, а кто сколько поставил — нет. Вашу анкету в «Поиске людей» видят все пользователи SubShare: имя, рейтинг, текст анкеты, а у анкеты группы — подписку, долю новичка и свободные места. Телефон в анкетах и личных чатах не показываем. Личную переписку видите только вы и ваш собеседник; если на кого-то из вас пожалуются, команда SubShare увидит текст анкеты или последние сообщения переписки — чтобы разобраться и, если нужно, удалить анкету. Остальные ваших данных не видят.",
+        "Участники ваших групп видят ваше имя, долю, статус оплаты и ваши сообщения в чате группы. Номер владельца группы видят её участники — чтобы перевести деньги. Оценки анонимны: участники видят только среднюю оценку человека и число оценок, а кто сколько поставил — нет. Вашу анкету в «Поиске людей» видят все пользователи SubShare: имя, рейтинг, текст анкеты, а у анкеты группы — подписку, долю новичка и свободные места. Телефон в анкетах и личных чатах не показываем. Но кто уже знает ваш номер, может написать вам в личный чат; не хотите переписываться — заблокируйте его там. Личную переписку видите только вы и ваш собеседник; если на кого-то из вас пожалуются, команда SubShare увидит текст анкеты или последние сообщения переписки — чтобы разобраться и, если нужно, удалить анкету. Остальные ваших данных не видят.",
       ],
       [
         "Друзья, которых вы добавляете",
@@ -54,7 +54,7 @@ const TEXT = {
       ],
       [
         "Деректеріңізді кім көреді",
-        "Топтарыңыздың қатысушылары атыңызды, үлесіңізді, төлем мәртебесін және топ чатындағы хабарламаларыңызды көреді. Топ иесінің нөмірін ақша аудару үшін оның қатысушылары көреді. Бағалар жасырын: қатысушылар адамның тек орташа бағасы мен бағалар санын көреді, кім қанша қойғанын көрмейді. «Адам іздеу» бөліміндегі хабарландыруыңызды SubShare-дің барлық пайдаланушылары көреді: атыңыз, рейтингіңіз, хабарландыру мәтіні, ал топ хабарландыруында — жазылым, жаңа қатысушының үлесі және бос орындар. Хабарландыруларда және жеке чаттарда телефон көрсетілмейді. Жеке хат алмасуды тек сіз бен әңгімелесушіңіз көресіз; біреуіңізге шағым түссе, SubShare командасы мән-жайды анықтап, қажет болса хабарландыруды өшіру үшін хабарландыру мәтінін немесе соңғы хабарламаларды көреді. Басқалар деректеріңізді көрмейді.",
+        "Топтарыңыздың қатысушылары атыңызды, үлесіңізді, төлем мәртебесін және топ чатындағы хабарламаларыңызды көреді. Топ иесінің нөмірін ақша аудару үшін оның қатысушылары көреді. Бағалар жасырын: қатысушылар адамның тек орташа бағасы мен бағалар санын көреді, кім қанша қойғанын көрмейді. «Адам іздеу» бөліміндегі хабарландыруыңызды SubShare-дің барлық пайдаланушылары көреді: атыңыз, рейтингіңіз, хабарландыру мәтіні, ал топ хабарландыруында — жазылым, жаңа қатысушының үлесі және бос орындар. Хабарландыруларда және жеке чаттарда телефон көрсетілмейді. Бірақ нөміріңізді білетін адам сізге жеке чатқа жаза алады; хат алмасқыңыз келмесе, оны сол жерде бұғаттаңыз. Жеке хат алмасуды тек сіз бен әңгімелесушіңіз көресіз; біреуіңізге шағым түссе, SubShare командасы мән-жайды анықтап, қажет болса хабарландыруды өшіру үшін хабарландыру мәтінін немесе соңғы хабарламаларды көреді. Басқалар деректеріңізді көрмейді.",
       ],
       [
         "Сіз қосатын достар",
@@ -89,7 +89,7 @@ const TEXT = {
       ],
       [
         "Who sees your data",
-        "Members of your groups see your name, share, payment status and your messages in the group chat. Group members see the owner's phone number so they can send money. Ratings are anonymous: members see only a person's average rating and the number of ratings, not who gave what. All SubShare users can see your listing in “People search”: your name, rating and listing text, and for a group listing, the subscription, a newcomer's share and free places. Phone numbers aren't shown in listings or private chats. Only you and the other person see a private conversation; if one of you is reported, the SubShare team sees the listing text or the latest messages of the conversation to look into it and remove the listing if needed. No one else can see your data.",
+        "Members of your groups see your name, share, payment status and your messages in the group chat. Group members see the owner's phone number so they can send money. Ratings are anonymous: members see only a person's average rating and the number of ratings, not who gave what. All SubShare users can see your listing in “People search”: your name, rating and listing text, and for a group listing, the subscription, a newcomer's share and free places. Phone numbers aren't shown in listings or private chats. But someone who already knows your number can message you privately; if you don't want to talk to them, block them in that chat. Only you and the other person see a private conversation; if one of you is reported, the SubShare team sees the listing text or the latest messages of the conversation to look into it and remove the listing if needed. No one else can see your data.",
       ],
       [
         "Friends you add",
