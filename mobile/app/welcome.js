@@ -20,7 +20,7 @@ import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { LANGUAGES, t, useLanguage } from "../lib/i18n";
 import { colors, fonts, radius } from "../lib/theme";
-import { APK_URL } from "../lib/updates";
+import { DOWNLOAD_PAGE } from "../lib/updates";
 
 // Демо-вход из seed.py — только при разработке на своём компьютере (__DEV__):
 // в настоящем приложении демо-аккаунта нет
@@ -211,7 +211,7 @@ export default function WelcomeScreen() {
                   title={t("Скачать приложение для Android")}
                   variant="secondary"
                   icon="logo-android"
-                  onPress={() => Linking.openURL(APK_URL)}
+                  onPress={() => Linking.openURL(DOWNLOAD_PAGE)}
                 />
               ) : null}
 

@@ -188,6 +188,20 @@ export default function GroupScreen() {
     if (ok) await updatePayment(api.markNotReceived, payment, t("Участнику сообщили"));
   }
 
+  // Владелец: напомнить должнику. Бот напишет ему в Telegram, а если он входит по почте — придёт письмо
+  async function remind(payment) {
+    const ok = await confirm({
+      title: t("Напомнить об оплате?"),
+      message: t("{name} получит напоминание в Telegram или на почту: {amount} за {month}.", {
+        name: payment.user_name,
+        amount: formatMoney(payment.amount),
+        month: periodName(payment.period),
+      }),
+      confirmText: t("Напомнить"),
+    });
+    if (ok) await updatePayment(api.remindPayment, payment, t("Напоминание отправлено"));
+  }
+
   async function updatePayment(request, payment, doneText) {
     try {
       await request(payment.id);
@@ -213,6 +227,15 @@ export default function GroupScreen() {
           variant: "danger",
           onPress: () => notReceived(payment),
         });
+      }
+      // Напомнить можно раз в день: сегодня уже напоминали (сам владелец или бот по расписанию) —
+      // кнопка неактивна до завтра
+      if (payment.status === "pending") {
+        actions.push(
+          payment.reminded_today
+            ? { title: t("Напомнили сегодня"), icon: "notifications-outline", disabled: true }
+            : { title: t("Напомнить"), icon: "notifications-outline", onPress: () => remind(payment) }
+        );
       }
       return actions;
     }
@@ -855,6 +878,7 @@ function MemberRow({ member, payment, isMe, showStatus, first, former, actions =
               icon={action.icon}
               variant={action.variant || "secondary"}
               small
+              disabled={action.disabled}
               onPress={action.onPress}
             />
           ))}

@@ -1,10 +1,12 @@
-// Окна подтверждения («Удалить группу?»), окно оценки (пять звёзд) и короткие
-// всплывающие сообщения (toast). Стандартный Alert.alert не работает в веб-версии,
-// поэтому сделаны свои — они одинаково выглядят и на телефоне, и в браузере.
+// Окна подтверждения («Удалить группу?»), окно оценки (пять звёзд), окно выбора
+// из нескольких вариантов и короткие всплывающие сообщения (toast). Стандартный
+// Alert.alert не работает в веб-версии, поэтому сделаны свои — они одинаково
+// выглядят и на телефоне, и в браузере.
 //
-//   const { confirm, rate, toast } = useDialogs();
+//   const { confirm, rate, choose, toast } = useDialogs();
 //   if (await confirm({ title: "Удалить группу?", confirmText: "Удалить", danger: true })) { ... }
 //   const stars = await rate({ title: "Данияр", stars: 4 }); // 1–5 или null («Отмена»)
+//   const reason = await choose({ title: "Что случилось?", options: [{ value: "spam", label: "Спам" }] });
 //   toast("Группа создана");
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { BackHandler, Pressable, StyleSheet, Text, View } from "react-native";
@@ -36,6 +38,14 @@ export function DialogProvider({ children }) {
     });
   }
 
+  // Окно выбора: варианты — кнопками одна под другой, внизу «Отмена».
+  // options — [{ value, label, icon, danger }]. Ответ — value выбранного варианта или null
+  function choose({ title, message, options }) {
+    return new Promise((resolve) => {
+      setDialog({ kind: "choose", title, message, options, cancelAnswer: null, resolve });
+    });
+  }
+
   function close(answer) {
     dialog?.resolve(answer);
     setDialog(null);
@@ -58,7 +68,7 @@ export function DialogProvider({ children }) {
   }
 
   return (
-    <DialogContext.Provider value={{ confirm, rate, toast }}>
+    <DialogContext.Provider value={{ confirm, rate, choose, toast }}>
       <View style={styles.root}>
         {children}
 
@@ -75,6 +85,8 @@ export function DialogProvider({ children }) {
             <Pressable style={StyleSheet.absoluteFill} onPress={() => close(dialog.cancelAnswer)} />
             {dialog.kind === "stars" ? (
               <StarsCard dialog={dialog} onClose={close} />
+            ) : dialog.kind === "choose" ? (
+              <ChooseCard dialog={dialog} onClose={close} />
             ) : (
               <View style={styles.card}>
                 <Text style={styles.title}>{dialog.title}</Text>
@@ -118,6 +130,28 @@ function StarsCard({ dialog, onClose }) {
   );
 }
 
+// Окно выбора: каждый вариант — кнопка; заголовок необязателен
+function ChooseCard({ dialog, onClose }) {
+  return (
+    <View style={styles.card}>
+      {dialog.title ? <Text style={styles.title}>{dialog.title}</Text> : null}
+      {dialog.message ? <Text style={styles.message}>{dialog.message}</Text> : null}
+      <View style={styles.options}>
+        {dialog.options.map((option) => (
+          <Button
+            key={String(option.value)}
+            title={option.label}
+            icon={option.icon}
+            variant={option.danger ? "danger" : "secondary"}
+            onPress={() => onClose(option.value)}
+          />
+        ))}
+        <Button title={t("Отмена")} variant="ghost" onPress={() => onClose(null)} />
+      </View>
+    </View>
+  );
+}
+
 export function useDialogs() {
   return useContext(DialogContext);
 }
@@ -144,6 +178,7 @@ const styles = StyleSheet.create({
   buttons: { flexDirection: "row", gap: 10, marginTop: 10 },
   button: { flex: 1, paddingHorizontal: 8 },
   stars: { alignSelf: "center", marginVertical: 8 },
+  options: { gap: 10, marginTop: 4 },
   toastWrap: { position: "absolute", left: 16, right: 16, bottom: 96, alignItems: "center" },
   toast: {
     backgroundColor: colors.midnight,

@@ -4,24 +4,21 @@ import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useNavigation } from "expo-router";
 import { useState } from "react";
-import { Pressable, StyleSheet, Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 
 import { Button } from "../../components/Button";
 import { Field } from "../../components/Field";
 import { Screen } from "../../components/Screen";
-import { ServiceIcon } from "../../components/ServiceIcon";
+import { ServicePicker } from "../../components/ServicePicker";
 import { Stepper } from "../../components/Stepper";
 import { api } from "../../lib/api";
 import { useDialogs } from "../../lib/dialogs";
 import { formatMoney, splitPrice } from "../../lib/format";
-import { OTHER_SERVICE, SERVICES } from "../../lib/services";
+import { OTHER_SERVICE } from "../../lib/services";
 import { colors, fonts, radius } from "../../lib/theme";
 import { t } from "../../lib/i18n";
 
-const ALL_SERVICES = [...SERVICES, OTHER_SERVICE];
 const MAX_PRICE = 1000000;
-// Лаванда из theme.js (#C3CEFA) с прозрачностью 30%: на светлом фоне экрана — нежно-голубой
-const LAVENDER_SOFT = "rgba(195, 206, 250, 0.3)";
 const NBSP = String.fromCharCode(160); // неразрывный пробел: в этом месте строка не переносится
 
 export default function NewGroupScreen() {
@@ -75,16 +72,7 @@ export default function NewGroupScreen() {
   return (
     <Screen>
       <Text style={styles.sectionTitle}>{t("Какую подписку делим?")}</Text>
-      <View style={styles.grid}>
-        {ALL_SERVICES.map((service) => (
-          <ServiceChip
-            key={service.name}
-            service={service}
-            selected={service.name === choice}
-            onPress={() => selectService(service)}
-          />
-        ))}
-      </View>
+      <ServicePicker selected={choice} onSelect={selectService} />
       {showErrors && !choice ? <Text style={styles.errorText}>{errors.service}</Text> : null}
 
       {isOther ? (
@@ -166,26 +154,6 @@ function groupDigits(digits) {
   return digits.replace(/\B(?=(\d{3})+(?!\d))/g, " ");
 }
 
-// «Чип» подписки: значок и название. Выбранный — с синей рамкой.
-function ServiceChip({ service, selected, onPress }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      style={({ pressed, hovered }) => [
-        styles.chip,
-        hovered && styles.chipHovered,
-        selected && styles.chipSelected,
-        pressed && styles.chipPressed,
-      ]}
-    >
-      <ServiceIcon serviceName={service.name} size={28} />
-      <Text style={[styles.chipText, selected && styles.chipTextSelected]} numberOfLines={2}>
-        {t(service.name)}
-      </Text>
-    </Pressable>
-  );
-}
-
 // Подсказка: сколько заплатит каждый, если группа соберётся полностью
 function SavingsCard({ price, members }) {
   const share = Math.min(...splitPrice(price, members));
@@ -234,26 +202,6 @@ const styles = StyleSheet.create({
   sectionTitle: { fontFamily: fonts.headingSemi, fontSize: 16, color: colors.text },
   secondSection: { marginTop: 8 },
 
-  grid: { flexDirection: "row", flexWrap: "wrap", gap: 10 },
-  chip: {
-    flexGrow: 1,
-    flexBasis: "40%", // два «чипа» в ряд; последний растягивается на всю ширину
-    minHeight: 54,
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 10,
-    paddingVertical: 10,
-    paddingHorizontal: 12,
-    borderRadius: radius.m,
-    borderWidth: 1.5,
-    borderColor: colors.border,
-    backgroundColor: colors.white,
-  },
-  chipHovered: { borderColor: colors.lavender },
-  chipSelected: { borderColor: colors.sapphire, backgroundColor: LAVENDER_SOFT },
-  chipPressed: { opacity: 0.8, transform: [{ scale: 0.98 }] },
-  chipText: { flexShrink: 1, fontFamily: fonts.medium, fontSize: 14.5, color: colors.text },
-  chipTextSelected: { fontFamily: fonts.semibold, color: colors.sapphire },
   // Как текст ошибок под полями (components/Field.js): тёмно-красный читается лучше colors.overdue
   errorText: { marginTop: -6, fontFamily: fonts.regular, fontSize: 13, color: "#D63C3C" },
 

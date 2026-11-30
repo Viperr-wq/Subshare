@@ -1,10 +1,12 @@
-// Экран «Добавить участника»: имя и номер телефона. Если этого номера ещё нет
-// в SubShare, сервер сам создаст по нему аккаунт.
+// Экран «Добавить участника». Сверху — ссылка-приглашение: владелец отправляет её
+// в общий чат, и друзья вступают сами. Ниже — добавить по имени и номеру телефона:
+// если этого номера ещё нет в SubShare, сервер сам создаст по нему аккаунт.
 import { Ionicons } from "@expo/vector-icons";
+import * as Clipboard from "expo-clipboard";
 import { LinearGradient } from "expo-linear-gradient";
 import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
+import { Platform, Share, StyleSheet, Text, View } from "react-native";
 
 import { Avatar } from "../../../components/Avatar";
 import { Button } from "../../../components/Button";
@@ -29,9 +31,11 @@ const NBSP = String.fromCharCode(160); // неразрывный пробел: �
 export default function InviteScreen() {
   const { id } = useLocalSearchParams();
   const { user } = useAuth();
-  const { toast } = useDialogs();
+  const { confirm, toast } = useDialogs();
   const navigation = useNavigation();
   const { data: group, error, loading, reload } = useLoad(() => api.getGroup(id), [id]);
+  // Ссылка-приглашение { code, url }. Сервер делает её, когда владелец открывает этот экран
+  const link = useLoad(() => api.getInviteLink(id), [id]);
 
   const [name, setName] = useState("");
   const [phone, setPhone] = useState(""); // 10 цифр без +7: "7010000002"
@@ -89,6 +93,42 @@ export default function InviteScreen() {
   // Так обе суммы и стрелка всегда помещаются в одну строку, даже на телефоне шириной 360.
   const scale = Math.min(1, 7 / Math.max(nowText.length, afterText.length));
 
+  // Текст для общего чата: приглашение и ссылка
+  function inviteText() {
+    return t("Вступай в мою группу «{name}» в SubShare: {url}", { name: group.name, url: link.data.url });
+  }
+
+  async function copyLink() {
+    await Clipboard.setStringAsync(link.data.url);
+    toast(t("Ссылка скопирована"));
+  }
+
+  async function shareLink() {
+    try {
+      await Share.share({ message: inviteText() });
+    } catch (e) {
+      // Человек сам закрыл окно «Поделиться» — ничего не делаем. Другая ошибка — хотя бы копируем
+      if (e?.name !== "AbortError") await copyLink();
+    }
+  }
+
+  // Старая ссылка перестанет работать — например, если её переслали чужим
+  async function newLink() {
+    const ok = await confirm({
+      title: t("Сделать новую ссылку?"),
+      message: t("Старая ссылка перестанет работать — например, если её переслали чужим."),
+      confirmText: t("Сделать новую"),
+    });
+    if (!ok) return;
+    try {
+      await api.getInviteLink(group.id, true);
+      await link.reload();
+      toast(t("Новая ссылка готова"));
+    } catch (e) {
+      toast(e.message);
+    }
+  }
+
   async function handleInvite() {
     setShowErrors(true);
     setServerError(null);
@@ -123,6 +163,45 @@ export default function InviteScreen() {
           </Text>
         </View>
       </Card>
+
+      {/* Ссылка-приглашение: друзья вступят сами, номер каждого вводить не нужно */}
+      <Card style={styles.linkCard}>
+        <View style={styles.linkHead}>
+          <Ionicons name="link" size={20} color={colors.sapphire} />
+          <Text style={styles.linkTitle}>{t("Ссылка-приглашение")}</Text>
+        </View>
+        <Text style={styles.linkHint}>
+          {t("Отправьте её в общий чат — друзья откроют ссылку, войдут и вступят сами.")}
+        </Text>
+        {link.data ? (
+          <>
+            <Text style={styles.linkUrl} numberOfLines={1} selectable>
+              {link.data.url}
+            </Text>
+            <View style={styles.linkButtons}>
+              {/* В браузере на компьютере «Поделиться» обычно нет — там только копируем */}
+              {Platform.OS !== "web" || globalThis.navigator?.share ? (
+                <Button title={t("Поделиться")} icon="share-social" small onPress={shareLink} style={styles.linkButton} />
+              ) : null}
+              <Button
+                title={t("Скопировать")}
+                icon="copy-outline"
+                variant="secondary"
+                small
+                onPress={copyLink}
+                style={styles.linkButton}
+              />
+            </View>
+            <Text style={styles.linkReset} onPress={newLink} accessibilityRole="button">
+              {t("Сделать новую ссылку")}
+            </Text>
+          </>
+        ) : (
+          <Text style={styles.linkHint}>{link.error || t("Загрузка…")}</Text>
+        )}
+      </Card>
+
+      <Text style={styles.orPhone}>{t("Или добавьте по номеру")}</Text>
 
       <Field
         label={t("Имя")}
@@ -201,6 +280,24 @@ export default function InviteScreen() {
 const styles = StyleSheet.create({
   centered: { flexGrow: 1, justifyContent: "center" },
   groupCard: { flexDirection: "row", alignItems: "center", gap: 12 },
+
+  linkCard: { gap: 10 },
+  linkHead: { flexDirection: "row", alignItems: "center", gap: 8 },
+  linkTitle: { fontFamily: fonts.semibold, fontSize: 16, color: colors.text },
+  linkHint: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.textMuted },
+  linkUrl: {
+    fontFamily: fonts.medium,
+    fontSize: 14,
+    color: colors.sapphire,
+    paddingVertical: 10,
+    paddingHorizontal: 12,
+    borderRadius: radius.s,
+    backgroundColor: LAVENDER_SOFT,
+  },
+  linkButtons: { flexDirection: "row", gap: 10 },
+  linkButton: { flex: 1 },
+  linkReset: { alignSelf: "flex-start", fontFamily: fonts.medium, fontSize: 14, color: colors.textMuted, textDecorationLine: "underline" },
+  orPhone: { fontFamily: fonts.semibold, fontSize: 15, color: colors.text, marginTop: 4 },
   groupInfo: { flex: 1, gap: 2 },
   groupName: { fontFamily: fonts.headingSemi, fontSize: 16, color: colors.text },
   groupMeta: { fontFamily: fonts.regular, fontSize: 14, color: colors.textMuted },

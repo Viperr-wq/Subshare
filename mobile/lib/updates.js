@@ -8,8 +8,12 @@ import { Platform } from "react-native";
 
 const REPO = "Viperr-wq/Subshare";
 
-// Ссылка всегда ведёт на APK из последнего выпуска — файл в выпуске должен называться SubShare.apk
+// Ссылка всегда ведёт на APK из последнего выпуска — файл в выпуске должен называться SubShare.apk.
+// По ней приложение обновляется. Новые люди скачивают его на сайте: там сначала оплата
 export const APK_URL = `https://github.com/${REPO}/releases/latest/download/SubShare.apk`;
+
+// Раздел сайта, где скачивают приложение для Android (оплата — в site/script.js)
+export const DOWNLOAD_PAGE = "https://subshare-kz.onrender.com/#download";
 
 // Куда писать о проблемах и вопросах: раздел Issues репозитория на GitHub
 export const SUPPORT_URL = `https://github.com/${REPO}/issues`;

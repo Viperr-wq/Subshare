@@ -99,6 +99,12 @@ export const api = {
   inviteMember: (groupId, name, phone) =>
     request("POST", `/groups/${groupId}/invite`, { name, phone }),
   removeMember: (groupId, userId) => request("DELETE", `/groups/${groupId}/members/${userId}`),
+  // Ссылка-приглашение { code, url }: владелец отправляет её в общий чат.
+  // reset = true — новая ссылка, старая перестаёт работать
+  getInviteLink: (groupId, reset = false) =>
+    request("POST", `/groups/${groupId}/invite-link${reset ? "?reset=true" : ""}`),
+  getInvitation: (code) => request("GET", `/join/${encodeURIComponent(code)}`), // работает и без входа
+  joinGroup: (code) => request("POST", `/join/${encodeURIComponent(code)}`), // → группа
   // Оценка участника: от 1 до 5 звёзд. Сервер вернёт группу с новыми средними оценками
   rateMember: (groupId, userId, stars) =>
     request("PUT", `/groups/${groupId}/members/${userId}/rating`, { stars }),
@@ -107,9 +113,45 @@ export const api = {
   // (id самого старого из полученных) — более ранние
   getMessages: (groupId, before) =>
     request("GET", `/groups/${groupId}/messages${before ? `?before=${before}` : ""}`),
-  sendMessage: (groupId, text) => request("POST", `/groups/${groupId}/messages`, { text }),
+  // replyToId — ответ на это сообщение (над ответом будет цитата)
+  sendMessage: (groupId, text, replyToId = null) =>
+    request("POST", `/groups/${groupId}/messages`, { text, reply_to_id: replyToId }),
   deleteMessage: (groupId, messageId) =>
     request("DELETE", `/groups/${groupId}/messages/${messageId}`),
+  // Изменить своё сообщение — ответ: сообщение с новым текстом и edited: true
+  editMessage: (groupId, messageId, text) =>
+    request("PATCH", `/groups/${groupId}/messages/${messageId}`, { text }),
+  // Закрепить (только владелец группы). Закреплённое — pinned в ответе getMessages
+  pinMessage: (groupId, messageId) => request("POST", `/groups/${groupId}/messages/${messageId}/pin`),
+  unpinMessage: (groupId, messageId) => request("DELETE", `/groups/${groupId}/messages/${messageId}/pin`),
+
+  // Поиск людей: анкеты (свои — с mine: true). createListing({ kind: "offer", group_id, text })
+  // — «есть группа, ищу участников», createListing({ kind: "seek", service_name, text }) — «ищу группу»
+  getListings: () => request("GET", "/listings"),
+  createListing: (data) => request("POST", "/listings", data),
+  // Изменить свою анкету: { text } или, у анкеты «ищу группу», ещё и { service_name }
+  updateListing: (listingId, data) => request("PATCH", `/listings/${listingId}`, data),
+  deleteListing: (listingId) => request("DELETE", `/listings/${listingId}`),
+  blockUser: (userId) => request("POST", `/users/${userId}/block`),
+  unblockUser: (userId) => request("DELETE", `/users/${userId}/block`),
+  // Жалоба: reason — "fraud", "spam", "rude" или "other"; listingId — если жалуются на анкету
+  report: (userId, reason, listingId = null) =>
+    request("POST", "/reports", { user_id: userId, listing_id: listingId, reason }),
+
+  // Личные чаты. getChat → { user, messages, has_more, blocked_by_me, can_write },
+  // с before — более ранние сообщения, как в чате группы
+  getChats: () => request("GET", "/chats"),
+  getUnreadChats: () => request("GET", "/chats/unread"), // { count }
+  getChat: (userId, before) => request("GET", `/chats/${userId}${before ? `?before=${before}` : ""}`),
+  sendDirect: (userId, text, replyToId = null) =>
+    request("POST", `/chats/${userId}/messages`, { text, reply_to_id: replyToId }),
+  inviteToGroup: (userId, groupId) => request("POST", `/chats/${userId}/invite`, { group_id: groupId }),
+  joinFromChat: (messageId) => request("POST", `/chats/messages/${messageId}/join`), // → группа
+  editDirect: (messageId, text) => request("PATCH", `/chats/messages/${messageId}`, { text }),
+  deleteDirect: (messageId) => request("DELETE", `/chats/messages/${messageId}`), // и приглашение — отзывает его
+  // Закрепить может любой из двоих. Закреплённое — pinned в ответе getChat
+  pinDirect: (messageId) => request("POST", `/chats/messages/${messageId}/pin`),
+  unpinDirect: (messageId) => request("DELETE", `/chats/messages/${messageId}/pin`),
 
   // Платежи за месяц (period — строка «2026-10»)
   getPeriod: (groupId, period) => request("GET", `/groups/${groupId}/payments/${period}`),
@@ -117,4 +159,5 @@ export const api = {
   markSent: (paymentId) => request("POST", `/payments/${paymentId}/sent`), // участник: «Я перевёл»
   markPaid: (paymentId) => request("POST", `/payments/${paymentId}/pay`), // владелец: «Получил»
   markNotReceived: (paymentId) => request("POST", `/payments/${paymentId}/not-received`),
+  remindPayment: (paymentId) => request("POST", `/payments/${paymentId}/remind`), // владелец: «Напомнить»
 };

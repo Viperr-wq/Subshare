@@ -8,8 +8,8 @@ import { colors, fonts, radius } from "../lib/theme";
 import { t } from "../lib/i18n";
 
 // Обычное поле. Все остальные свойства (value, onChangeText, keyboardType…)
-// передаются прямо в TextInput.
-export function Field({ label, error, hint, style, ...inputProps }) {
+// передаются прямо в TextInput. inputStyle — свой вид самого поля (например, повыше для текста)
+export function Field({ label, error, hint, style, inputStyle, ...inputProps }) {
   const [focused, setFocused] = useState(false);
   return (
     <View style={[styles.wrap, style]}>
@@ -19,7 +19,7 @@ export function Field({ label, error, hint, style, ...inputProps }) {
         {...inputProps}
         onFocus={() => setFocused(true)}
         onBlur={() => setFocused(false)}
-        style={[styles.input, focused && styles.focused, error && styles.invalid]}
+        style={[styles.input, inputStyle, focused && styles.focused, error && styles.invalid]}
       />
       {error ? <Text style={styles.error}>{error}</Text> : null}
       {!error && hint ? <Text style={styles.hint}>{hint}</Text> : null}

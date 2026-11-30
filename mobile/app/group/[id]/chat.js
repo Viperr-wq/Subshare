@@ -1,47 +1,50 @@
 // Экран «Чат группы»: сообщения участников и поле ввода внизу.
 // Пока чат открыт, новые сообщения подгружаются сами — раз в несколько секунд.
-// Долгое нажатие на сообщение удаляет его: своё может удалить любой, чужое — владелец группы.
+// Долгое нажатие на сообщение — меню: ответить на него, своё — изменить или удалить.
+// Владелец группы может удалить и чужое сообщение, а ещё закрепить любое — оно будет вверху чата.
 import { Ionicons } from "@expo/vector-icons";
 import { router, Stack, useFocusEffect, useLocalSearchParams } from "expo-router";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useRef, useState } from "react";
 import {
   ActivityIndicator,
   AppState,
   FlatList,
-  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
   StyleSheet,
   Text,
-  TextInput,
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { Avatar, avatarColor } from "../../../components/Avatar";
 import { Button } from "../../../components/Button";
+import {
+  ChatInput,
+  chatRows,
+  DayLabel,
+  messageTime,
+  PinnedBar,
+  ReplyQuote,
+  useJumpToMessage,
+} from "../../../components/Chat";
 import { EmptyState, ErrorView, Loading } from "../../../components/States";
 import { api } from "../../../lib/api";
 import { useAuth } from "../../../lib/auth";
 import { useDialogs } from "../../../lib/dialogs";
-import { dayLabel, formatTime, localDay } from "../../../lib/format";
 import { t } from "../../../lib/i18n";
 import { colors, fonts, radius, shadow } from "../../../lib/theme";
 import { useLoad } from "../../../lib/useLoad";
 
 const REFRESH_MS = 4000; // как часто спрашивать сервер о новых сообщениях
-const MAX_LENGTH = 1000; // длиннее сообщение сервер не примет (app/schemas.py)
-const INPUT_MIN = 44; // высота поля ввода: одна строка…
-const INPUT_MAX = 120; // …и не больше пяти — дальше текст прокручивается
 
 export default function ChatScreen() {
   const { id } = useLocalSearchParams();
   const groupId = Number(id);
   const { user } = useAuth();
-  const { confirm, toast } = useDialogs();
+  const { confirm, choose, toast } = useDialogs();
   const insets = useSafeAreaInsets();
-  const keyboardShown = useKeyboardShown();
   // Группа нужна для заголовка и чтобы знать, кто владелец: он может удалять любые сообщения
   const { data: group } = useLoad(() => api.getGroup(groupId), [groupId]);
 
@@ -51,8 +54,11 @@ export default function ChatScreen() {
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
-  // Высота поля ввода в браузере: там оно само не растёт вместе с текстом (на телефоне — растёт)
-  const [webInputHeight, setWebInputHeight] = useState(INPUT_MIN);
+  const [editing, setEditing] = useState(null); // своё сообщение, которое сейчас меняют (или null)
+  const [replyTo, setReplyTo] = useState(null); // сообщение, на которое отвечают (или null)
+  const [pinned, setPinned] = useState(null); // закреплённое сообщение (или null)
+  // Прокрутка к сообщению из цитаты или закреплённого (components/Chat.js)
+  const { listRef, highlight, jumpTo, onScrollToIndexFailed } = useJumpToMessage();
   // Значения, которые меняются без перерисовки экрана (useRef):
   const sendingNow = useRef(false); // двойное нажатие не отправит сообщение дважды
   const olderNow = useRef(false); // более ранние сообщения уже загружаются
@@ -77,6 +83,7 @@ export default function ChatScreen() {
         const oldest = page.messages[0].id;
         return [...current.filter((m) => m.id < oldest), ...page.messages];
       });
+      setPinned(page.pinned);
       if (!page.has_more) reachedStart.current = true;
       setLoaded(true);
       setError(null);
@@ -128,16 +135,21 @@ export default function ChatScreen() {
   async function send() {
     const clean = text.trim();
     if (!clean || sendingNow.current) return;
+    if (editing) return saveEdit(clean);
     sendingNow.current = true;
     setSending(true);
-    setText(""); // поле очищаем сразу, как в мессенджерах
+    const answering = replyTo;
+    setText(""); // поле и полоску «Ответ» очищаем сразу, как в мессенджерах
+    setReplyTo(null);
     try {
-      await api.sendMessage(groupId, clean);
+      await api.sendMessage(groupId, clean, answering?.id);
       // Ответы на запросы, отправленные раньше, — ещё без этого сообщения
       freshFrom.current = lastRequest.current + 1;
       await refresh();
     } catch (e) {
       setText((current) => current || clean); // не отправилось — возвращаем текст в поле
+      // …и полоску «Ответ», если только исходное сообщение не удалили (404)
+      if (e.status !== 404) setReplyTo((current) => current || answering);
       toast(e.message);
     } finally {
       sendingNow.current = false;
@@ -145,17 +157,93 @@ export default function ChatScreen() {
     }
   }
 
-  // В браузере Enter отправляет сообщение, а Shift+Enter переносит строку
-  function handleKeyPress(event) {
-    const { key, shiftKey, isComposing } = event.nativeEvent;
-    if (Platform.OS === "web" && key === "Enter" && !shiftKey && !isComposing) {
-      event.preventDefault();
-      send();
+  // Начать менять своё сообщение: его текст переходит в поле ввода
+  function startEdit(message) {
+    setReplyTo(null);
+    setEditing(message);
+    setText(message.text);
+  }
+
+  function cancelEdit() {
+    setEditing(null);
+    setText("");
+  }
+
+  // Ответить: над полем ввода появится полоска с началом сообщения
+  function startReply(message) {
+    if (editing) cancelEdit();
+    setReplyTo(message);
+  }
+
+  // Крестик над полем ввода: передумали менять сообщение или отвечать
+  function cancelInput() {
+    if (editing) cancelEdit();
+    setReplyTo(null);
+  }
+
+  // Сохранить новый текст. Пока сервер не ответил, текст остаётся в поле
+  async function saveEdit(clean) {
+    if (clean === editing.text) return cancelEdit(); // ничего не поменяли
+    sendingNow.current = true;
+    setSending(true);
+    try {
+      const saved = await api.editMessage(groupId, editing.id, clean);
+      // Ответы на запросы, отправленные раньше, — ещё со старым текстом
+      freshFrom.current = lastRequest.current + 1;
+      setMessages((current) => current.map((m) => (m.id === saved.id ? saved : m)));
+      setPinned((current) => (current?.id === saved.id ? saved : current));
+      cancelEdit();
+    } catch (e) {
+      toast(e.message);
+      if (e.status === 404) cancelEdit(); // сообщение уже удалили
+    } finally {
+      sendingNow.current = false;
+      setSending(false);
     }
   }
 
-  function canDelete(message) {
-    return message.user_id === user?.id || group?.owner_id === user?.id;
+  // Долгое нажатие на сообщение. Ответить можно на любое, изменить — только своё.
+  // Владелец группы закрепляет сообщения и может удалить любое
+  async function openMessageMenu(message) {
+    const mine = message.user_id === user?.id;
+    const owner = group?.owner_id === user?.id;
+    const options = [{ value: "reply", label: t("Ответить"), icon: "arrow-undo-outline" }];
+    if (mine) options.push({ value: "edit", label: t("Изменить"), icon: "create-outline" });
+    if (owner && pinned?.id === message.id) {
+      options.push({ value: "unpin", label: t("Открепить"), icon: "pin-outline" });
+    } else if (owner) {
+      options.push({ value: "pin", label: t("Закрепить"), icon: "pin-outline" });
+    }
+    if (mine || owner) options.push({ value: "delete", label: t("Удалить"), icon: "trash-outline", danger: true });
+    const action = await choose({ options });
+    if (action === "reply") startReply(message);
+    if (action === "edit") startEdit(message);
+    if (action === "pin") pin(message);
+    if (action === "unpin") unpin(message);
+    if (action === "delete") removeMessage(message);
+  }
+
+  // Закрепить сообщение (только владелец). Прежнее закреплённое открепится само
+  async function pin(message) {
+    try {
+      await api.pinMessage(groupId, message.id);
+      freshFrom.current = lastRequest.current + 1; // ответы на прежние запросы — ещё без закрепа
+      await refresh();
+      toast(t("Сообщение закреплено"));
+    } catch (e) {
+      toast(e.message);
+    }
+  }
+
+  async function unpin(message) {
+    try {
+      await api.unpinMessage(groupId, message.id);
+      freshFrom.current = lastRequest.current + 1;
+      await refresh();
+      toast(t("Сообщение откреплено"));
+    } catch (e) {
+      toast(e.message);
+    }
   }
 
   async function removeMessage(message) {
@@ -171,6 +259,9 @@ export default function ChatScreen() {
       // Ответы на запросы, отправленные раньше, — ещё с этим сообщением
       freshFrom.current = lastRequest.current + 1;
       setMessages((current) => current.filter((m) => m.id !== message.id));
+      setPinned((current) => (current?.id === message.id ? null : current));
+      if (editing?.id === message.id) cancelEdit();
+      if (replyTo?.id === message.id) setReplyTo(null);
       toast(t("Сообщение удалено"));
     } catch (e) {
       toast(e.message);
@@ -184,20 +275,9 @@ export default function ChatScreen() {
     return <ErrorView message={error.message} onRetry={refresh} />;
   }
 
-  // Строки списка: сообщения, а над первым сообщением каждого дня — дата.
-  // Список перевёрнут (inverted): новые сообщения внизу, у поля ввода, — поэтому
-  // строки в нём идут от новых к старым
-  const rows = [];
-  messages.forEach((message, index) => {
-    const previous = messages[index - 1];
-    const day = localDay(message.created_at);
-    const newDay = !previous || localDay(previous.created_at) !== day;
-    if (newDay) rows.push({ key: `day-${day}`, day: message.created_at });
-    // Имя и кружок — только у первого из нескольких сообщений подряд от одного человека
-    const continued = !newDay && previous.user_id === message.user_id;
-    rows.push({ key: `message-${message.id}`, message, continued });
-  });
-  rows.reverse();
+  // Строки списка: сообщения и даты над ними (components/Chat.js). Имя и кружок —
+  // только у первого из нескольких сообщений подряд от одного человека
+  const rows = chatRows(messages, (a, b) => a.user_id === b.user_id);
 
   function renderRow({ item }) {
     if (item.day) return <DayLabel date={item.day} />;
@@ -205,20 +285,34 @@ export default function ChatScreen() {
     return (
       <MessageBubble
         message={message}
-        mine={message.user_id === user?.id}
+        myId={user?.id}
         continued={item.continued}
-        onLongPress={canDelete(message) ? () => removeMessage(message) : null}
+        editing={editing?.id === message.id}
+        highlighted={highlight === message.id}
+        onLongPress={() => openMessageMenu(message)}
+        onQuotePress={() => jumpTo(rows, message.reply_to_id)}
       />
     );
   }
 
+  // Ответ: на чьё сообщение отвечаем (null — на своё)
+  const replyName = replyTo && replyTo.user_id !== user?.id ? replyTo.user_name : null;
+
   // Над экраном — панель заголовка: клавиатуре нужно знать её высоту (как в components/Screen.js)
   const headerHeight = insets.top + (Platform.OS === "ios" ? 44 : 56);
-  const canSend = text.trim().length > 0 && !sending;
 
   return (
     <KeyboardAvoidingView style={styles.screen} behavior="padding" keyboardVerticalOffset={headerHeight}>
       <Stack.Screen options={{ title: group?.name || t("Чат группы") }} />
+
+      {/* Закреплённое сообщение: нажатие — прокрутить к нему, крестик (у владельца) — открепить */}
+      {pinned ? (
+        <PinnedBar
+          message={pinned}
+          onPress={() => jumpTo(rows, pinned.id)}
+          onUnpin={group?.owner_id === user?.id ? () => unpin(pinned) : null}
+        />
+      ) : null}
 
       {/* Сообщения уже есть, но обновить их не получилось (например, пропала сеть) */}
       {error ? (
@@ -240,8 +334,10 @@ export default function ChatScreen() {
         </View>
       ) : (
         <FlatList
+          ref={listRef}
           data={rows}
           inverted
+          onScrollToIndexFailed={onScrollToIndexFailed}
           keyExtractor={(row) => row.key}
           renderItem={renderRow}
           contentContainerStyle={styles.list}
@@ -254,63 +350,30 @@ export default function ChatScreen() {
         />
       )}
 
-      {/* Поле ввода. Когда клавиатура закрыта, снизу — место под «полоску домой» телефона */}
-      <View style={[styles.inputBar, { paddingBottom: keyboardShown ? 10 : Math.max(insets.bottom, 10) }]}>
-        <TextInput
-          value={text}
-          onChangeText={setText}
-          placeholder={t("Сообщение")}
-          placeholderTextColor="#9AA2BC"
-          accessibilityLabel={t("Сообщение")}
-          multiline
-          maxLength={MAX_LENGTH}
-          onKeyPress={handleKeyPress}
-          rows={Platform.OS === "web" ? 1 : undefined} // в браузере поле сначала в одну строку
-          onContentSizeChange={(event) => {
-            const height = event.nativeEvent.contentSize.height;
-            setWebInputHeight(Math.min(INPUT_MAX, Math.max(INPUT_MIN, Math.ceil(height))));
-          }}
-          style={[styles.input, Platform.OS === "web" && { height: text ? webInputHeight : INPUT_MIN }]}
-        />
-        <Pressable
-          onPress={send}
-          disabled={!canSend}
-          accessibilityRole="button"
-          accessibilityLabel={t("Отправить")}
-          style={({ pressed }) => [styles.send, !canSend && styles.sendDisabled, pressed && styles.pressed]}
-        >
-          {sending ? (
-            <ActivityIndicator size="small" color={colors.white} />
-          ) : (
-            <Ionicons name="send" size={19} color={colors.white} />
-          )}
-        </Pressable>
-      </View>
+      <ChatInput
+        value={text}
+        onChange={setText}
+        onSend={send}
+        sending={sending}
+        editing={editing}
+        replyTo={replyTo}
+        replyName={replyName}
+        onCancel={cancelInput}
+      />
     </KeyboardAvoidingView>
   );
 }
 
-// Видна ли клавиатура телефона. В браузере — всегда «нет»
-function useKeyboardShown() {
-  const [shown, setShown] = useState(false);
-  useEffect(() => {
-    const showEvent = Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow";
-    const hideEvent = Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide";
-    const onShow = Keyboard.addListener(showEvent, () => setShown(true));
-    const onHide = Keyboard.addListener(hideEvent, () => setShown(false));
-    return () => {
-      onShow.remove();
-      onHide.remove();
-    };
-  }, []);
-  return shown;
-}
-
 // Сообщение. Свои — справа и синие, чужие — слева, с именем и кружком автора.
-// continued — это продолжение: прошлое сообщение того же человека, поэтому без имени и кружка
-function MessageBubble({ message, mine, continued, onLongPress }) {
+// continued — это продолжение: прошлое сообщение того же человека, поэтому без имени и кружка.
+// editing — это сообщение сейчас меняют: оно бледнее остальных; highlighted — к нему только что
+// прокрутили. У ответа сверху цитата: нажатие на неё — onQuotePress
+function MessageBubble({ message, myId, continued, editing, highlighted, onLongPress, onQuotePress }) {
+  const mine = message.user_id === myId;
   return (
-    <View style={[styles.row, mine && styles.rowMine, !continued && styles.rowFirst]}>
+    <View
+      style={[styles.row, mine && styles.rowMine, !continued && styles.rowFirst, highlighted && styles.rowHighlighted]}
+    >
       {!mine ? (
         <View style={styles.avatarSlot}>
           {!continued ? <Avatar name={message.user_name} id={message.user_id} size={30} /> : null}
@@ -318,27 +381,18 @@ function MessageBubble({ message, mine, continued, onLongPress }) {
       ) : null}
       <Pressable
         onLongPress={onLongPress}
-        disabled={!onLongPress}
         delayLongPress={350}
-        style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleOther]}
+        style={[styles.bubble, mine ? styles.bubbleMine : styles.bubbleOther, editing && styles.bubbleEditing]}
       >
         {!mine && !continued ? (
           <Text style={[styles.author, { color: avatarColor(message.user_id) }]} numberOfLines={1}>
             {message.user_name}
           </Text>
         ) : null}
+        {message.reply_to_id ? <ReplyQuote message={message} myId={myId} mine={mine} onPress={onQuotePress} /> : null}
         <Text style={[styles.text, mine && styles.textMine]}>{message.text}</Text>
-        <Text style={[styles.time, mine && styles.timeMine]}>{formatTime(message.created_at)}</Text>
+        <Text style={[styles.time, mine && styles.timeMine]}>{messageTime(message)}</Text>
       </Pressable>
-    </View>
-  );
-}
-
-// Дата над сообщениями одного дня: «Сегодня», «Вчера», «5 ноября»
-function DayLabel({ date }) {
-  return (
-    <View style={styles.day}>
-      <Text style={styles.dayText}>{dayLabel(date)}</Text>
     </View>
   );
 }
@@ -387,6 +441,8 @@ const styles = StyleSheet.create({
   row: { flexDirection: "row", alignItems: "flex-end", gap: 8, marginTop: 3 },
   rowFirst: { marginTop: 10 },
   rowMine: { justifyContent: "flex-end" },
+  // Сообщение, к которому прокрутили: полоса во всю ширину экрана
+  rowHighlighted: { marginHorizontal: -12, paddingHorizontal: 12, backgroundColor: "rgba(73, 157, 252, 0.18)" },
   avatarSlot: { width: 30 }, // место под кружок есть и у продолжений — сообщения стоят ровно
   bubble: {
     maxWidth: "80%",
@@ -397,57 +453,10 @@ const styles = StyleSheet.create({
   },
   bubbleMine: { backgroundColor: colors.sapphire, borderBottomRightRadius: 6 },
   bubbleOther: { backgroundColor: colors.white, borderBottomLeftRadius: 6, ...shadow },
+  bubbleEditing: { opacity: 0.55 },
   author: { fontFamily: fonts.semibold, fontSize: 13.5, marginBottom: 2 },
   text: { fontFamily: fonts.regular, fontSize: 15.5, lineHeight: 21, color: colors.text },
   textMine: { color: colors.white },
   time: { alignSelf: "flex-end", marginTop: 2, fontFamily: fonts.regular, fontSize: 11.5, color: colors.textMuted },
   timeMine: { color: colors.lavender },
-
-  day: {
-    alignSelf: "center",
-    marginTop: 14,
-    marginBottom: 4,
-    paddingVertical: 4,
-    paddingHorizontal: 12,
-    borderRadius: radius.round,
-    backgroundColor: "rgba(57, 89, 191, 0.1)",
-  },
-  dayText: { fontFamily: fonts.medium, fontSize: 12.5, color: colors.textMuted },
-
-  // Поле ввода
-  inputBar: {
-    flexDirection: "row",
-    alignItems: "flex-end",
-    gap: 8,
-    paddingTop: 10,
-    paddingHorizontal: 12,
-    borderTopWidth: 1,
-    borderTopColor: colors.border,
-    backgroundColor: colors.white,
-  },
-  input: {
-    flex: 1,
-    minHeight: INPUT_MIN,
-    maxHeight: INPUT_MAX,
-    paddingTop: 11,
-    paddingBottom: 11,
-    paddingHorizontal: 16,
-    borderRadius: 22,
-    backgroundColor: colors.cloud,
-    fontFamily: fonts.regular,
-    fontSize: 16,
-    color: colors.text,
-    textAlignVertical: "center",
-    outlineStyle: "none", // убирает рамку браузера в веб-версии
-  },
-  send: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: "center",
-    justifyContent: "center",
-    backgroundColor: colors.sapphire,
-  },
-  sendDisabled: { opacity: 0.4 },
-  pressed: { opacity: 0.75 },
 });

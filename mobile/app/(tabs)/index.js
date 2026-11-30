@@ -3,7 +3,7 @@
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 
 import { Avatar } from "../../components/Avatar";
@@ -17,6 +17,7 @@ import { UnreadBadge } from "../../components/UnreadBadge";
 import { api } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { firstName, formatDate, formatMoney } from "../../lib/format";
+import { takeInvite } from "../../lib/invite";
 import { colors, fonts, radius, shadow } from "../../lib/theme";
 import { useLoad } from "../../lib/useLoad";
 import { t } from "../../lib/i18n";
@@ -32,6 +33,13 @@ export default function SubscriptionsScreen() {
     return { groups, debts };
   }, [user?.id]);
   const [refreshing, setRefreshing] = useState(false);
+
+  // Человек открыл ссылку-приглашение и ушёл с неё входить. После входа приложение
+  // открывает этот экран — возвращаем человека к приглашению (см. lib/invite.js)
+  useEffect(() => {
+    const code = takeInvite();
+    if (code) router.push(`/join/${code}`);
+  }, []);
 
   // «Потяните вниз, чтобы обновить». Отдельный флаг нужен, чтобы крутилка
   // не появлялась при каждом возвращении на вкладку — тогда данные обновляются незаметно.
