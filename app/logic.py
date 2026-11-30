@@ -117,6 +117,11 @@ def new_token() -> str:
     return secrets.token_urlsafe(32)
 
 
+def new_invite_code() -> str:
+    """Код ссылки-приглашения в группу, например «k3J9xQ2mPa7Z»: подобрать его нельзя."""
+    return secrets.token_urlsafe(9)
+
+
 def hash_token(token: str) -> str:
     """Хеш ключа входа: в базе хранится он, а не сам ключ."""
     return hashlib.sha256(token.encode()).hexdigest()

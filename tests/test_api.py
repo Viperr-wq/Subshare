@@ -7,7 +7,7 @@
 
 import pytest
 from fastapi.testclient import TestClient
-from sqlalchemy import create_engine, func, select
+from sqlalchemy import create_engine, event, func, select
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -30,6 +30,9 @@ def new_session():
         connect_args={"check_same_thread": False},
         poolclass=StaticPool,
     )
+    # Как в app/database.py: SQLite сам не проверяет связи между таблицами — включаем,
+    # чтобы тесты ловили, например, удаление записи, на которую ещё ссылаются другие
+    event.listen(test_engine, "connect", lambda connection, _: connection.execute("PRAGMA foreign_keys=ON"))
     Base.metadata.create_all(bind=test_engine)
     return sessionmaker(bind=test_engine, autoflush=False)
 
@@ -835,7 +838,9 @@ def test_daily_invoices_and_reminders(client, monkeypatch, bot):
     madina = tg_id(friends[1]["phone"])
 
     # 1 ноября счета выставились сами, участникам пришло сообщение
-    assert run_daily(client, monkeypatch, date(2026, 11, 1)).json() == {"invoices": 3, "reminders": 0}
+    assert run_daily(client, monkeypatch, date(2026, 11, 1)).json() == {
+        "invoices": 3, "reminders": 0, "app_reminders": 0
+    }
     assert "Новый счёт" in texts_to(bot, madina)[-1]
     payments = client.get(f"/groups/{group_id}/payments/2026-11", headers=owner["auth"]).json()
     assert len(payments["payments"]) == 3
@@ -1072,6 +1077,62 @@ def test_who_can_delete_chat_message(client):
     assert client.delete(f"{url}/{alien.json()['id']}", headers=owner["auth"]).status_code == 404
 
 
+def test_edit_chat_message(client):
+    group_id, owner, friends = make_netflix_group(client)
+    daniyar, madina = friends[0], friends[1]
+    url = f"/groups/{group_id}/messages"
+    sent = client.post(url, json={"text": "Перевёл 1500"}, headers=daniyar["auth"]).json()
+    assert sent["edited"] is False
+
+    # Автор исправил сообщение — у всех оно новое и с пометкой «изменено»
+    fixed = client.patch(f"{url}/{sent['id']}", json={"text": " Перевёл 1500 ₸ "}, headers=daniyar["auth"])
+    assert fixed.status_code == 200
+    assert (fixed.json()["text"], fixed.json()["edited"]) == ("Перевёл 1500 ₸", True)
+    seen = client.get(url, headers=madina["auth"]).json()["messages"]
+    assert [(m["text"], m["edited"]) for m in seen] == [("Перевёл 1500 ₸", True)]
+
+    # Чужое сообщение не меняет никто — даже владелец группы (он может только удалить)
+    for person in (madina, owner):
+        answer = client.patch(f"{url}/{sent['id']}", json={"text": "Не платил"}, headers=person["auth"])
+        assert answer.status_code == 403
+    assert chat_texts(client, group_id, owner) == ["Перевёл 1500 ₸"]
+    # Пустой текст не принимается, несуществующее сообщение — 404
+    assert client.patch(f"{url}/{sent['id']}", json={"text": "   "}, headers=daniyar["auth"]).status_code == 422
+    assert client.patch(f"{url}/999", json={"text": "Привет"}, headers=daniyar["auth"]).status_code == 404
+
+
+def test_reply_and_pin_in_group_chat(client):
+    group_id, owner, friends = make_netflix_group(client)
+    daniyar, madina = friends[0], friends[1]
+    url = f"/groups/{group_id}/messages"
+    question = client.post(url, json={"text": "Кто уже перевёл?"}, headers=owner["auth"]).json()
+
+    # Ответ: в сообщении цитата — кто написал исходное и его текст
+    answer = client.post(url, json={"text": "Я перевёл", "reply_to_id": question["id"]}, headers=daniyar["auth"])
+    assert answer.status_code == 201
+    answer = answer.json()
+    assert answer["reply_to"]["id"] == question["id"]
+    assert (answer["reply_to"]["user_name"], answer["reply_to"]["text"]) == ("Аружан", "Кто уже перевёл?")
+    # Отвечать можно только на сообщение этого же чата
+    assert client.post(url, json={"text": "Ответ", "reply_to_id": 999}, headers=daniyar["auth"]).status_code == 404
+
+    # Закрепляет владелец группы, участник — нет
+    assert client.post(f"{url}/{question['id']}/pin", headers=madina["auth"]).status_code == 403
+    assert client.post(f"{url}/{question['id']}/pin", headers=owner["auth"]).status_code == 204
+    assert client.get(url, headers=madina["auth"]).json()["pinned"]["text"] == "Кто уже перевёл?"
+    # Закреплено одно сообщение: новое заменяет прежнее
+    client.post(f"{url}/{answer['id']}/pin", headers=owner["auth"])
+    assert client.get(url, headers=madina["auth"]).json()["pinned"]["id"] == answer["id"]
+
+    # Исходное удалили — ответ помнит, на что отвечал, но цитаты больше нет
+    client.delete(f"{url}/{question['id']}", headers=owner["auth"])
+    page = client.get(url, headers=madina["auth"]).json()
+    assert (page["messages"][0]["reply_to_id"], page["messages"][0]["reply_to"]) == (question["id"], None)
+    # Открепили — вверху чата пусто
+    assert client.delete(f"{url}/{answer['id']}/pin", headers=owner["auth"]).status_code == 204
+    assert client.get(url, headers=madina["auth"]).json()["pinned"] is None
+
+
 def test_chat_is_deleted_with_group(client, new_session):
     group_id, owner, _ = make_netflix_group(client)
     client.post(f"/groups/{group_id}/messages", json={"text": "Всем пока"}, headers=owner["auth"])
@@ -1126,3 +1187,559 @@ def test_rating_rules(client):
     # Посторонний не оценит участника, а участник — человека не из своей группы
     assert rate(client, group_id, stranger, daniyar, 1).status_code == 404
     assert rate(client, group_id, owner, stranger, 1).status_code == 404
+
+
+# ---------- Ссылка-приглашение ----------
+
+
+def make_spotify_group(client, owner, max_members=3):
+    """Группа Spotify за 3000 ₸, пока в ней только владелец."""
+    data = {
+        "name": "Музыка",
+        "service_name": "Spotify",
+        "total_price": 3000,
+        "billing_day": 5,
+        "max_members": max_members,
+    }
+    return client.post("/groups", json=data, headers=owner["auth"]).json()
+
+
+def test_join_group_by_invite_link(client, bot):
+    owner = make_user(client, "Аружан", "+77010000001")
+    daniyar = make_user(client, "Данияр", "+77010000002")
+    group = make_spotify_group(client, owner)
+    url = f"/groups/{group['id']}/invite-link"
+
+    # Ссылку делает владелец; повторный запрос даёт ту же ссылку, чужому группа не видна
+    link = client.post(url, headers=owner["auth"]).json()
+    assert link["url"].endswith(f"/app/join/{link['code']}")
+    assert client.post(url, headers=owner["auth"]).json()["code"] == link["code"]
+    assert client.post(url, headers=daniyar["auth"]).status_code == 404
+
+    # Приглашение видно без входа: кто зовёт и какая будет доля
+    invitation = client.get(f"/join/{link['code']}").json()
+    assert invitation["owner_name"] == "Аружан"
+    assert invitation["share"] == 1500  # 3000 ₸ на двоих
+    assert (invitation["members_count"], invitation["max_members"]) == (1, 3)
+
+    # Без входа вступить нельзя. Данияр входит и вступает сам — владельцу пишет бот
+    assert client.post(f"/join/{link['code']}").status_code == 401
+    joined = client.post(f"/join/{link['code']}", headers=daniyar["auth"])
+    assert joined.status_code == 200
+    assert [m["name"] for m in joined.json()["members"]] == ["Аружан", "Данияр"]
+    assert "Данияр" in texts_to(bot, tg_id(owner["phone"]))[-1]
+    # Нажал ещё раз — ничего не сломалось. Делать ссылку участник не может
+    assert client.post(f"/join/{link['code']}", headers=daniyar["auth"]).json()["members_count"] == 2
+    assert client.post(url, headers=daniyar["auth"]).status_code == 403
+
+    # Новая ссылка: старая перестаёт работать
+    new_link = client.post(f"{url}?reset=true", headers=owner["auth"]).json()
+    assert new_link["code"] != link["code"]
+    assert client.get(f"/join/{link['code']}").status_code == 404
+    assert client.get(f"/join/{new_link['code']}").status_code == 200
+
+
+def test_join_full_group_by_link(client):
+    group_id, owner, _ = make_netflix_group(client)  # уже 4 из 4
+    code = client.post(f"/groups/{group_id}/invite-link", headers=owner["auth"]).json()["code"]
+    erlan = make_user(client, "Ерлан", "+77010000005")
+    assert client.post(f"/join/{code}", headers=erlan["auth"]).status_code == 400
+    assert client.get("/me/groups", headers=erlan["auth"]).json() == []
+
+
+# ---------- «Напомнить» и письма ----------
+
+
+def test_owner_reminds_debtor(client, monkeypatch, bot):
+    group_id, owner, friends = make_netflix_group(client)
+    daniyar, madina = friends[0], friends[1]
+    monkeypatch.setattr("app.main.today_kz", lambda: date(2026, 11, 1))
+    payments = client.post(f"/groups/{group_id}/payments/2026-11", headers=owner["auth"]).json()["payments"]
+    first, second = payments[0], payments[1]  # Данияр и Мадина
+    # Сегодня о новом счёте уже написали — напомнить можно только завтра
+    assert first["reminded_today"] is True
+    assert client.post(f"/payments/{first['id']}/remind", headers=owner["auth"]).status_code == 409
+
+    monkeypatch.setattr("app.main.today_kz", lambda: date(2026, 11, 2))
+    # Напомнить может только владелец
+    assert client.post(f"/payments/{first['id']}/remind", headers=daniyar["auth"]).status_code == 403
+    reminded = client.post(f"/payments/{first['id']}/remind", headers=owner["auth"])
+    assert reminded.status_code == 200
+    assert reminded.json()["reminded_today"] is True
+    assert "Аружан напоминает" in texts_to(bot, tg_id(daniyar["phone"]))[-1]
+    # Второй раз за день — нельзя
+    assert client.post(f"/payments/{first['id']}/remind", headers=owner["auth"]).status_code == 409
+
+    # О счёте, который участник уже отметил переведённым, не напоминают
+    client.post(f"/payments/{second['id']}/sent", headers=madina["auth"])
+    assert client.post(f"/payments/{second['id']}/remind", headers=owner["auth"]).status_code == 409
+
+
+def test_cannot_remind_someone_who_never_signed_in(client):
+    owner = make_user(client, "Аружан", "+77010000001")
+    group = make_spotify_group(client, owner)
+    friend = {"name": "Мадина", "phone": "+77010000003"}  # добавлена по номеру, ещё не входила
+    client.post(f"/groups/{group['id']}/invite", json=friend, headers=owner["auth"])
+    url = f"/groups/{group['id']}/payments/2026-11"
+    payment = client.post(url, headers=owner["auth"]).json()["payments"][0]
+    # Писать ей некуда — значит, и «напомнили сегодня» не показываем
+    assert payment["reminded_today"] is False
+    response = client.post(f"/payments/{payment['id']}/remind", headers=owner["auth"])
+    assert response.status_code == 409
+    assert "Мадина" in response.json()["detail"]
+
+
+def test_email_accounts_get_reminders_by_email(client, monkeypatch, mails):
+    owner = make_user(client, "Аружан", "+77010000001")
+    dias = register_by_email(client, mails, email="dias@example.com", phone="+77010000002", name="Диас")
+    group = make_spotify_group(client, owner)
+    code = client.post(f"/groups/{group['id']}/invite-link", headers=owner["auth"]).json()["code"]
+    client.post(f"/join/{code}", headers={"Authorization": f"Bearer {dias['token']}"})
+
+    # 1 ноября счёт выставился сам — Диасу пришло письмо (Telegram у него нет)
+    run_daily(client, monkeypatch, date(2026, 11, 1))
+    assert mails[-1]["to"] == "dias@example.com"
+    assert "Новый счёт" in mails[-1]["text"]
+    # За день до срока — напоминание письмом
+    assert run_daily(client, monkeypatch, date(2026, 11, 4)).json()["reminders"] == 1
+    assert "завтра" in mails[-1]["text"]
+    # Кнопка «Напомнить» у владельца — тоже письмом
+    monkeypatch.setattr("app.main.today_kz", lambda: date(2026, 11, 5))
+    url = f"/groups/{group['id']}/payments/2026-11"
+    payment_id = client.get(url, headers=owner["auth"]).json()["payments"][0]["id"]
+    assert client.post(f"/payments/{payment_id}/remind", headers=owner["auth"]).status_code == 200
+    assert "Аружан напоминает" in mails[-1]["text"]
+
+
+# ---------- Оплата приложения для Android ----------
+
+KASPI = "+77019998877"  # номер команды для переводов в тестах
+TEAM_PHONE = "+77010000009"  # номер из ADMIN_PHONES
+
+
+@pytest.fixture
+def paid_app(monkeypatch):
+    """Приложение платное: задан номер Kaspi, есть команда, «сегодня» — 1 декабря 2026."""
+    monkeypatch.setattr("app.main.KASPI_PHONE", KASPI)
+    monkeypatch.setattr("app.main.KASPI_NAME", "Ержан Т.")
+    monkeypatch.setattr("app.main.ADMIN_PHONES", {TEAM_PHONE})
+    monkeypatch.setattr("app.main.today_kz", lambda: date(2026, 12, 1))
+
+
+def test_app_is_free_without_kaspi_number(client):
+    person = make_user(client, "Аружан", "+77010000001")
+    assert client.get("/pricing").json()["enabled"] is False
+    assert client.get("/me/app-access", headers=person["auth"]).json()["can_download"] is True
+    assert client.post("/me/app-access/sent", headers=person["auth"]).status_code == 409
+
+
+def test_pay_for_app_by_kaspi(client, bot, paid_app):
+    team = make_user(client, "Команда", TEAM_PHONE)
+    person = make_user(client, "Данияр", "+77010000002")
+
+    # Цена видна без входа, номер для перевода — после входа. Без оплаты скачать нельзя
+    assert client.get("/pricing").json() == {"enabled": True, "price": 490}
+    access = client.get("/me/app-access", headers=person["auth"]).json()
+    assert (access["kaspi_phone"], access["kaspi_name"]) == (KASPI, "Ержан Т.")
+    assert access["can_download"] is False
+
+    # «Я перевёл» — скачивать можно сразу, а команде пишет бот
+    access = client.post("/me/app-access/sent", headers=person["auth"]).json()
+    assert (access["can_download"], access["waiting"], access["paid_until"]) == (True, True, "2026-12-31")
+    assert "490 ₸ от Данияр" in texts_to(bot, tg_id(TEAM_PHONE))[-1]
+    # Пока команда не проверила перевод, второй отметить нельзя
+    assert client.post("/me/app-access/sent", headers=person["auth"]).status_code == 409
+
+    # Проверяет переводы только команда
+    assert client.get("/admin/app-payments", headers=person["auth"]).status_code == 403
+    payment_id = client.get("/admin/app-payments", headers=team["auth"]).json()["payments"][0]["id"]
+    confirm_url = f"/admin/app-payments/{payment_id}/confirm"
+    assert client.post(confirm_url, headers=person["auth"]).status_code == 403
+    assert client.post(confirm_url, headers=team["auth"]).json()["status"] == "paid"
+    assert "оплата получена" in texts_to(bot, tg_id(person["phone"]))[-1]
+    stats = client.get("/admin/app-payments", headers=team["auth"]).json()
+    assert (stats["paid_count"], stats["paid_total"], stats["payers"], stats["waiting"]) == (1, 490, 1, 0)
+
+    # Продлил раньше срока — новый месяц начнётся, когда кончится старый
+    access = client.post("/me/app-access/sent", headers=person["auth"]).json()
+    assert access["paid_until"] == "2027-01-30"
+
+
+def test_app_payment_not_found_in_kaspi(client, bot, paid_app):
+    team = make_user(client, "Команда", TEAM_PHONE)
+    person = make_user(client, "Данияр", "+77010000002")
+    client.post("/me/app-access/sent", headers=person["auth"])
+    payment_id = client.get("/admin/app-payments", headers=team["auth"]).json()["payments"][0]["id"]
+
+    reject_url = f"/admin/app-payments/{payment_id}/reject"
+    assert client.post(reject_url, headers=team["auth"]).json()["status"] == "rejected"
+    assert "не нашли" in texts_to(bot, tg_id(person["phone"]))[-1]
+    assert client.post(reject_url, headers=team["auth"]).status_code == 409  # уже проверили
+    # Дни не засчитались, но перевод можно отметить снова
+    access = client.get("/me/app-access", headers=person["auth"]).json()
+    assert (access["can_download"], access["paid_until"], access["waiting"]) == (False, None, False)
+    assert client.post("/me/app-access/sent", headers=person["auth"]).json()["can_download"] is True
+
+
+def test_old_accounts_get_app_free(client, new_session, paid_app):
+    person = make_user(client, "Аружан", "+77010000001")
+    with new_session() as db:  # как команда UPDATE users SET free_access = TRUE на хостинге
+        db.get(models.User, person["id"]).free_access = True
+        db.commit()
+    access = client.get("/me/app-access", headers=person["auth"]).json()
+    assert (access["free"], access["can_download"]) == (True, True)
+    assert client.post("/me/app-access/sent", headers=person["auth"]).status_code == 409
+
+
+def test_daily_reminds_to_renew_app(client, monkeypatch, bot, paid_app):
+    person = make_user(client, "Данияр", "+77010000002")
+    client.post("/me/app-access/sent", headers=person["auth"])  # оплачено до 31 декабря
+
+    assert run_daily(client, monkeypatch, date(2026, 12, 30)).json()["app_reminders"] == 0
+    assert run_daily(client, monkeypatch, date(2026, 12, 31)).json()["app_reminders"] == 1
+    assert "продлить" in texts_to(bot, tg_id(person["phone"]))[-1]
+    # В тот же день второй раз не напоминаем
+    assert run_daily(client, monkeypatch, date(2026, 12, 31)).json()["app_reminders"] == 0
+
+
+def test_delete_account_with_app_payment(client, new_session, paid_app):
+    person = make_user(client, "Данияр", "+77010000002")
+    client.post("/me/app-access/sent", headers=person["auth"])
+    assert client.delete("/me", headers=person["auth"]).status_code == 204
+    assert count_rows(new_session, models.AppPayment) == 0
+
+
+# ---------- Поиск людей и личные чаты ----------
+
+
+def make_listing(client, person, **data):
+    response = client.post("/listings", json=data, headers=person["auth"])
+    assert response.status_code == 201, response.text
+    return response.json()
+
+
+def listings_for(client, person):
+    """Лента анкет — как её видит person."""
+    return client.get("/listings", headers=person["auth"]).json()
+
+
+def write(client, person, to, text):
+    """person пишет человеку to в личный чат."""
+    return client.post(f"/chats/{to['id']}/messages", json={"text": text}, headers=person["auth"])
+
+
+def bot_notes(bot, person, words):
+    """Сообщения бота человеку, в которых есть words."""
+    return [text for text in texts_to(bot, tg_id(person["phone"])) if words in text]
+
+
+def test_listings_of_both_kinds(client):
+    owner = make_user(client, "Аружан", "+77010000001")
+    seeker = make_user(client, "Данияр", "+77010000002")
+    group = make_spotify_group(client, owner)  # 3000 ₸, до 3 человек, пока в ней только владелец
+    offer = make_listing(client, owner, kind="offer", group_id=group["id"], text="Ищу двоих")
+    seek = make_listing(client, seeker, kind="seek", service_name="Netflix", text="Плачу вовремя")
+
+    feed = listings_for(client, seeker)
+    assert [item["id"] for item in feed] == [seek["id"], offer["id"]]  # сначала новые
+    card = feed[1]
+    assert (card["service_name"], card["user_name"], card["mine"]) == ("Spotify", "Аружан", False)
+    assert card["rating"] is None and card["ratings_count"] == 0
+    assert card["group"]["share"] == 1500  # новичок будет вторым: 3000 / 2
+    assert (card["group"]["members_count"], card["group"]["max_members"]) == (1, 3)
+    assert "phone" not in card  # телефона в анкете нет
+    assert feed[0]["mine"] is True and feed[0]["group"] is None
+
+
+def test_listing_rules(client):
+    owner = make_user(client, "Аружан", "+77010000001")
+    other = make_user(client, "Данияр", "+77010000002")
+    group = make_spotify_group(client, owner)
+    offer = {"kind": "offer", "group_id": group["id"]}
+    # Чужую группу выставить нельзя, а у своей группы — только одна анкета
+    assert client.post("/listings", json=offer, headers=other["auth"]).status_code == 404
+    make_listing(client, owner, **offer)
+    assert client.post("/listings", json=offer, headers=owner["auth"]).status_code == 409
+    # «Ищу группу» — только с сервисом
+    assert client.post("/listings", json={"kind": "seek"}, headers=other["auth"]).status_code == 400
+    # Сменили сервис группы — анкета показывает новый
+    client.patch(f"/groups/{group['id']}", json={"service_name": "YouTube Premium"}, headers=owner["auth"])
+    assert listings_for(client, other)[0]["service_name"] == "YouTube Premium"
+
+
+def test_full_group_listing_is_hidden(client):
+    owner = make_user(client, "Аружан", "+77010000001")
+    friend = make_user(client, "Данияр", "+77010000002")
+    stranger = make_user(client, "Мадина", "+77010000003")
+    group = make_spotify_group(client, owner, max_members=2)
+    listing = make_listing(client, owner, kind="offer", group_id=group["id"])
+    assert len(listings_for(client, stranger)) == 1
+    client.post(
+        f"/groups/{group['id']}/invite", json={"name": "Друг", "phone": friend["phone"]}, headers=owner["auth"]
+    )
+    # Мест нет — анкету видит только автор
+    assert listings_for(client, stranger) == []
+    assert [item["id"] for item in listings_for(client, owner)] == [listing["id"]]
+    # Удалить можно только свою анкету
+    assert client.delete(f"/listings/{listing['id']}", headers=stranger["auth"]).status_code == 404
+    assert client.delete(f"/listings/{listing['id']}", headers=owner["auth"]).status_code == 204
+    assert listings_for(client, owner) == []
+
+
+def test_edit_listing(client, monkeypatch):
+    owner = make_user(client, "Аружан", "+77010000001")
+    seeker = make_user(client, "Данияр", "+77010000002")
+    group = make_spotify_group(client, owner)
+    offer = make_listing(client, owner, kind="offer", group_id=group["id"], text="Есть место")
+    seek = make_listing(client, seeker, kind="seek", service_name="Netflix")
+
+    # «Ищу группу»: можно поменять и сервис, и текст
+    changed = client.patch(
+        f"/listings/{seek['id']}", json={"service_name": "Spotify", "text": " Плачу вовремя "}, headers=seeker["auth"]
+    )
+    assert changed.status_code == 200
+    assert (changed.json()["service_name"], changed.json()["text"]) == ("Spotify", "Плачу вовремя")
+    # Анкета группы: только текст — сервис берётся из самой группы
+    text_only = client.patch(f"/listings/{offer['id']}", json={"text": "Осталось два места"}, headers=owner["auth"])
+    assert text_only.json()["text"] == "Осталось два места"
+    service = client.patch(f"/listings/{offer['id']}", json={"service_name": "Netflix"}, headers=owner["auth"])
+    assert service.status_code == 400
+    # Чужую анкету не изменить, пустой сервис не принимается
+    assert client.patch(f"/listings/{seek['id']}", json={"text": "Чужое"}, headers=owner["auth"]).status_code == 404
+    assert client.patch(f"/listings/{seek['id']}", json={"service_name": " "}, headers=seeker["auth"]).status_code == 422
+    # Новое видят все
+    seen = {listing["id"]: (listing["service_name"], listing["text"]) for listing in listings_for(client, owner)}
+    assert seen[seek["id"]] == ("Spotify", "Плачу вовремя")
+    # Свои анкеты приходят всегда — даже если новых чужих больше, чем помещается в список
+    monkeypatch.setattr("app.main.LISTINGS_LIMIT", 1)
+    assert {listing["id"] for listing in listings_for(client, owner)} == {offer["id"], seek["id"]}
+
+
+def test_private_chat_from_listing(client, bot):
+    owner = make_user(client, "Аружан", "+77010000001")
+    seeker = make_user(client, "Данияр", "+77010000002")
+    group = make_spotify_group(client, owner)
+    make_listing(client, owner, kind="offer", group_id=group["id"])
+    # Автору анкеты можно написать первым
+    assert write(client, seeker, owner, "Здравствуйте! Место ещё есть?").status_code == 201
+    assert write(client, seeker, owner, "Могу платить сразу").status_code == 201
+    # Бот сообщил один раз: пока владелец не прочитал, больше не пишет
+    notes = bot_notes(bot, owner, "пишет вам")
+    assert len(notes) == 1 and "Место ещё есть?" in notes[0]
+    assert client.get("/chats/unread", headers=owner["auth"]).json() == {"count": 2}
+    preview = client.get("/chats", headers=owner["auth"]).json()[0]
+    assert (preview["user_name"], preview["unread"], preview["last_text"]) == ("Данияр", 2, "Могу платить сразу")
+
+    # Владелец открыл переписку — всё прочитано
+    chat = client.get(f"/chats/{seeker['id']}", headers=owner["auth"]).json()
+    assert [m["text"] for m in chat["messages"]] == ["Здравствуйте! Место ещё есть?", "Могу платить сразу"]
+    assert chat["user"]["name"] == "Данияр" and chat["can_write"] is True
+    assert chat["messages"][0]["from_me"] is False
+    assert client.get("/chats/unread", headers=owner["auth"]).json() == {"count": 0}
+    # Прочитал — о следующем сообщении бот напишет снова
+    write(client, seeker, owner, "Жду ответа")
+    assert len(bot_notes(bot, owner, "пишет вам")) == 2
+    # Ответить можно и без анкеты: переписка уже есть
+    assert write(client, owner, seeker, "Да, есть").status_code == 201
+
+
+def test_cannot_message_people_without_listing(client):
+    first = make_user(client, "Аружан", "+77010000001")
+    second = make_user(client, "Данияр", "+77010000002")
+    assert write(client, first, second, "Привет").status_code == 404
+    assert client.get(f"/chats/{second['id']}", headers=first["auth"]).status_code == 404
+    assert write(client, first, first, "Привет").status_code == 400
+
+
+def test_owner_invites_from_chat(client, bot):
+    owner = make_user(client, "Аружан", "+77010000001")
+    seeker = make_user(client, "Данияр", "+77010000002")
+    group = make_spotify_group(client, owner)
+    make_listing(client, seeker, kind="seek", service_name="Spotify")
+    invite_path = f"/chats/{seeker['id']}/invite"
+    answer = client.post(invite_path, json={"group_id": group["id"]}, headers=owner["auth"])
+    assert answer.status_code == 201
+    invite = answer.json()
+    assert invite["invitation"]["share"] == 1500 and invite["joined"] is False
+    assert bot_notes(bot, seeker, "приглашает вас в группу «Музыка»")
+
+    # Вступить может только приглашённый
+    join = f"/chats/messages/{invite['id']}/join"
+    assert client.post(join, headers=owner["auth"]).status_code == 404
+    joined = client.post(join, headers=seeker["auth"])
+    assert joined.status_code == 200
+    assert member_in(joined.json(), seeker)["share"] == 1500
+    assert bot_notes(bot, owner, "новый участник — Данияр")
+    chat = client.get(f"/chats/{owner['id']}", headers=seeker["auth"]).json()
+    assert chat["messages"][-1]["joined"] is True
+    # Второй раз пригласить нельзя — он уже в группе
+    assert client.post(invite_path, json={"group_id": group["id"]}, headers=owner["auth"]).status_code == 409
+
+    # Группу удалили — приглашение больше не действует
+    client.delete(f"/groups/{group['id']}", headers=owner["auth"])
+    chat = client.get(f"/chats/{owner['id']}", headers=seeker["auth"]).json()
+    assert chat["messages"][-1]["invitation"] is None
+    assert client.post(join, headers=seeker["auth"]).status_code == 404
+
+
+def test_edit_and_delete_private_messages(client):
+    owner = make_user(client, "Аружан", "+77010000001")
+    seeker = make_user(client, "Данияр", "+77010000002")
+    stranger = make_user(client, "Мадина", "+77010000003")
+    group = make_spotify_group(client, owner)
+    make_listing(client, owner, kind="offer", group_id=group["id"])
+    hello = write(client, seeker, owner, "Здравствуйте! Место ещё есть?").json()
+    typo = write(client, seeker, owner, "Могу платить сарзу").json()
+
+    def edit(person, message, text):
+        return client.patch(f"/chats/messages/{message['id']}", json={"text": text}, headers=person["auth"])
+
+    def remove(person, message):
+        return client.delete(f"/chats/messages/{message['id']}", headers=person["auth"])
+
+    # Тот же текст — пометки нет; новый текст — «изменено», и собеседник видит новый
+    assert edit(seeker, hello, hello["text"]).json()["edited"] is False
+    fixed = edit(seeker, typo, "Могу платить сразу")
+    assert fixed.status_code == 200 and fixed.json()["edited"] is True
+    chat = client.get(f"/chats/{seeker['id']}", headers=owner["auth"]).json()
+    assert [(m["text"], m["edited"]) for m in chat["messages"]] == [
+        ("Здравствуйте! Место ещё есть?", False),
+        ("Могу платить сразу", True),
+    ]
+
+    # Сообщение собеседника не изменить и не удалить, а чужую переписку даже не видно
+    assert edit(owner, typo, "Не плачу").status_code == 403
+    assert remove(owner, typo).status_code == 403
+    assert remove(stranger, typo).status_code == 404
+
+    # Своё сообщение автор удаляет — оно пропадает у обоих
+    assert remove(seeker, hello).status_code == 204
+    chat = client.get(f"/chats/{seeker['id']}", headers=owner["auth"]).json()
+    assert [m["text"] for m in chat["messages"]] == ["Могу платить сразу"]
+    assert remove(seeker, hello).status_code == 404
+
+    # Приглашение изменить нельзя, а удалённое больше не действует
+    invite = client.post(f"/chats/{seeker['id']}/invite", json={"group_id": group["id"]}, headers=owner["auth"]).json()
+    assert edit(owner, invite, "Привет").status_code == 400
+    assert remove(owner, invite).status_code == 204
+    assert client.post(f"/chats/messages/{invite['id']}/join", headers=seeker["auth"]).status_code == 404
+
+    # При блокировке менять сообщения нельзя, а удалить своё — можно
+    client.post(f"/users/{seeker['id']}/block", headers=owner["auth"])
+    assert edit(seeker, typo, "Ещё раз").status_code == 403
+    assert remove(seeker, typo).status_code == 204
+
+
+def test_reply_and_pin_in_private_chat(client):
+    owner = make_user(client, "Аружан", "+77010000001")
+    seeker = make_user(client, "Данияр", "+77010000002")
+    stranger = make_user(client, "Мадина", "+77010000003")
+    make_listing(client, owner, kind="seek", service_name="Spotify")
+    make_listing(client, stranger, kind="seek", service_name="Netflix")
+    question = write(client, seeker, owner, "Какой сервис ищете?").json()
+
+    def reply(person, to, text, reply_to_id):
+        data = {"text": text, "reply_to_id": reply_to_id}
+        return client.post(f"/chats/{to['id']}/messages", json=data, headers=person["auth"])
+
+    def pinned(person, other):
+        return client.get(f"/chats/{other['id']}", headers=person["auth"]).json()["pinned"]
+
+    answer = reply(owner, seeker, "Spotify", question["id"]).json()
+    assert (answer["reply_to"]["user_name"], answer["reply_to"]["text"]) == ("Данияр", "Какой сервис ищете?")
+    # Ответить можно только на сообщение из этой же переписки
+    alien = write(client, seeker, stranger, "Привет").json()
+    assert reply(owner, seeker, "Ответ", alien["id"]).status_code == 404
+
+    # Закрепить может любой из двоих; закреплённое видят оба, новое заменяет прежнее
+    assert client.post(f"/chats/messages/{question['id']}/pin", headers=owner["auth"]).status_code == 204
+    assert pinned(seeker, owner)["text"] == "Какой сервис ищете?"
+    assert client.post(f"/chats/messages/{answer['id']}/pin", headers=seeker["auth"]).status_code == 204
+    assert pinned(owner, seeker)["id"] == answer["id"]
+    # Закреп в другой переписке этот не трогает, а чужую переписку не закрепить
+    client.post(f"/chats/messages/{alien['id']}/pin", headers=seeker["auth"])
+    assert pinned(owner, seeker)["id"] == answer["id"]
+    assert client.post(f"/chats/messages/{answer['id']}/pin", headers=stranger["auth"]).status_code == 404
+
+    # При блокировке закреплять нельзя, а открепить можно
+    client.post(f"/users/{seeker['id']}/block", headers=owner["auth"])
+    assert client.post(f"/chats/messages/{question['id']}/pin", headers=seeker["auth"]).status_code == 403
+    assert client.delete(f"/chats/messages/{answer['id']}/pin", headers=seeker["auth"]).status_code == 204
+    assert pinned(seeker, owner) is None
+
+
+def test_block_stops_messages_and_hides_listings(client):
+    person = make_user(client, "Аружан", "+77010000001")
+    pest = make_user(client, "Спамер", "+77010000002")
+    make_listing(client, person, kind="seek", service_name="Netflix")
+    make_listing(client, pest, kind="seek", service_name="Spotify")
+    write(client, pest, person, "Купи аккаунт")
+    assert client.post(f"/users/{pest['id']}/block", headers=person["auth"]).status_code == 204
+
+    # Писать нельзя в обе стороны, анкет друг друга не видно
+    assert write(client, pest, person, "Ну купи").status_code == 403
+    assert write(client, person, pest, "Нет").status_code == 403
+    assert [item["user_name"] for item in listings_for(client, person)] == ["Аружан"]
+    assert [item["user_name"] for item in listings_for(client, pest)] == ["Спамер"]
+    chat = client.get(f"/chats/{pest['id']}", headers=person["auth"]).json()
+    assert chat["blocked_by_me"] is True and chat["can_write"] is False
+
+    # Разблокировал — снова можно
+    assert client.delete(f"/users/{pest['id']}/block", headers=person["auth"]).status_code == 204
+    assert write(client, pest, person, "Извините").status_code == 201
+
+
+def test_report_listing_to_team(client, bot, monkeypatch):
+    monkeypatch.setattr("app.main.ADMIN_PHONES", {TEAM_PHONE})
+    admin = make_user(client, "Команда", TEAM_PHONE)
+    author = make_user(client, "Продавец", "+77010000001")
+    victim = make_user(client, "Данияр", "+77010000002")
+    listing = make_listing(client, author, kind="seek", service_name="Netflix", text="Продаю аккаунты")
+    report = {"user_id": author["id"], "listing_id": listing["id"], "reason": "fraud"}
+    assert client.post("/reports", json=report, headers=victim["auth"]).status_code == 204
+    assert client.post("/reports", json=report, headers=victim["auth"]).status_code == 204  # повтор
+    notes = bot_notes(bot, admin, "жалоба")
+    assert len(notes) == 1 and "мошенничество" in notes[0]
+
+    # Жалобы видит только команда
+    assert client.get("/admin/reports", headers=victim["auth"]).status_code == 403
+    reports = client.get("/admin/reports", headers=admin["auth"]).json()
+    assert len(reports) == 1
+    assert "Продаю аккаунты" in reports[0]["details"] and reports[0]["listing_id"] == listing["id"]
+    # Команда удалила анкету — жалоба разобрана
+    assert client.delete(f"/admin/listings/{listing['id']}", headers=admin["auth"]).status_code == 204
+    assert listings_for(client, victim) == []
+    reports = client.get("/admin/reports", headers=admin["auth"]).json()
+    assert reports[0]["resolved"] is True and reports[0]["listing_id"] is None
+
+
+def test_report_from_chat_keeps_messages(client, monkeypatch):
+    monkeypatch.setattr("app.main.ADMIN_PHONES", {TEAM_PHONE})
+    admin = make_user(client, "Команда", TEAM_PHONE)
+    person = make_user(client, "Аружан", "+77010000001")
+    rude = make_user(client, "Грубиян", "+77010000002")
+    make_listing(client, person, kind="seek", service_name="Netflix")
+    write(client, rude, person, "Грубое сообщение")
+    report = {"user_id": rude["id"], "reason": "rude"}
+    assert client.post("/reports", json=report, headers=person["auth"]).status_code == 204
+    found = client.get("/admin/reports", headers=admin["auth"]).json()[0]
+    assert found["details"] == "Грубое сообщение" and found["listing_id"] is None
+    assert client.post(f"/admin/reports/{found['id']}/resolve", headers=admin["auth"]).status_code == 204
+    assert client.get("/admin/reports", headers=admin["auth"]).json()[0]["resolved"] is True
+
+
+def test_delete_account_with_listings_and_chats(client, new_session):
+    owner = make_user(client, "Аружан", "+77010000001")
+    seeker = make_user(client, "Данияр", "+77010000002")
+    group = make_spotify_group(client, owner)
+    make_listing(client, owner, kind="offer", group_id=group["id"])
+    make_listing(client, seeker, kind="seek", service_name="Spotify")
+    write(client, seeker, owner, "Привет")
+    client.post(f"/chats/{seeker['id']}/invite", json={"group_id": group["id"]}, headers=owner["auth"])
+    client.post(f"/users/{owner['id']}/block", headers=seeker["auth"])
+    client.post("/reports", json={"user_id": owner["id"], "reason": "spam"}, headers=seeker["auth"])
+
+    assert client.delete("/me", headers=owner["auth"]).status_code == 204
+    for model in (models.DirectMessage, models.Block, models.Report):
+        assert count_rows(new_session, model) == 0
+    assert count_rows(new_session, models.Listing) == 1  # анкета второго человека осталась

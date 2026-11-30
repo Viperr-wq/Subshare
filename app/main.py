@@ -13,13 +13,13 @@ import hmac
 import os
 import threading
 from contextlib import asynccontextmanager
-from datetime import timedelta, timezone
+from datetime import date, timedelta, timezone
 
 from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from sqlalchemy import delete, func, or_, select, update
+from sqlalchemy import and_, delete, func, or_, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
@@ -34,6 +34,7 @@ from .logic import (
     hash_token,
     is_valid_period,
     new_digit_code,
+    new_invite_code,
     new_token,
     normalize_email,
     normalize_phone,
@@ -60,6 +61,14 @@ CHAT_PAGE = 50
 ADMIN_PHONES = {
     phone for phone in map(normalize_phone, os.getenv("ADMIN_PHONES", "").split(",")) if phone
 }
+# Приложение для Android платное: человек переводит APP_PRICE ₸ на Kaspi по номеру KASPI_PHONE
+# и отмечает перевод на сайте — тогда скачивает APK. Команда проверяет переводы на admin.html.
+# Номер не задан (на компьютере) — оплата выключена и APK скачивается бесплатно.
+# На Render задаются в Environment; KASPI_NAME — имя получателя, его покажет банк при переводе
+KASPI_PHONE = normalize_phone(os.getenv("KASPI_PHONE", "")) or ""
+KASPI_NAME = os.getenv("KASPI_NAME", "").strip()
+APP_PRICE = int(os.getenv("APP_PRICE", "490"))  # цена за месяц, ₸
+APP_PAID_DAYS = 30  # на сколько дней хватает одной оплаты
 
 
 @asynccontextmanager
@@ -79,7 +88,7 @@ app = FastAPI(
         "выполните `POST /login` (демо: +77010000001, пароль demo2026), скопируйте `token` "
         "из ответа, нажмите **Authorize** и вставьте его."
     ),
-    version="0.5.0",
+    version="0.6.0",
     lifespan=lifespan,
 )
 
@@ -196,6 +205,12 @@ def check_owner(group: models.SubscriptionGroup, user: models.User) -> None:
                 "Only the group owner can do this",
             ),
         )
+
+
+def check_admin(user: models.User) -> None:
+    """Страницы команды SubShare — только номерам из ADMIN_PHONES."""
+    if user.phone not in ADMIN_PHONES:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, tr("Нет доступа", "Рұқсат жоқ", "Access denied"))
 
 
 def find_membership(group: models.SubscriptionGroup, user_id: int) -> models.Membership | None:
@@ -387,6 +402,30 @@ def add_member_to_group(db: Session, group: models.SubscriptionGroup, user_id: i
     group.memberships.append(models.Membership(user_id=user_id, chat_read_id=last_message_id or 0))
 
 
+def find_group_by_invite(db: Session, code: str) -> models.SubscriptionGroup:
+    """Группа по коду из ссылки-приглашения. Нет такой (ссылку заменили или в ней ошибка) — 404."""
+    group = db.scalar(
+        select(models.SubscriptionGroup).where(models.SubscriptionGroup.invite_code == code)
+    )
+    if group is None:
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND,
+            tr(
+                "Приглашение не работает: владелец сделал новую ссылку или в ссылке ошибка",
+                "Шақыру жарамсыз: иесі жаңа сілтеме жасады немесе сілтемеде қате бар",
+                "This invite doesn't work: the owner made a new link, or the link has a typo",
+            ),
+        )
+    return group
+
+
+def invite_link_out(group: models.SubscriptionGroup) -> schemas.InviteLinkOut:
+    # Ссылка ведёт на веб-версию приложения (сайт/app): она откроется на любом телефоне
+    return schemas.InviteLinkOut(
+        code=group.invite_code, url=f"{APP_URL}/app/join/{group.invite_code}"
+    )
+
+
 def check_period(period: str) -> None:
     if not is_valid_period(period):
         raise HTTPException(
@@ -492,18 +531,42 @@ PAYMENT_MESSAGES = {
         "SubShare: the owner didn't receive your {amount} for {service} ({period}). "
         "Please check the transfer and mark it again.",
     ),
+    # Владелец нажал «Напомнить» у должника
+    "remind": (
+        "{owner} напоминает через SubShare: {service} за {period} — {amount}, срок {due}. "
+        "Переведите владельцу ({phone}) и отметьте перевод в приложении.",
+        "{owner} SubShare арқылы еске салады: {service}, {period} — {amount}, мерзімі {due}. "
+        "Иесіне ({phone}) аударып, қосымшада белгілеңіз.",
+        "{owner} sent you a SubShare reminder: {service} for {period} — {amount}, due {due}. "
+        "Send it to the owner ({phone}) and mark it in the app.",
+    ),
 }
+
+# О каких платежах пишем и на почту — тем, кто входит по почте (Telegram у них нет):
+# новый счёт и напоминания. Остальное — только в Telegram: Gmail отправляет не больше
+# 100 писем в день, их нужно беречь для кодов входа
+EMAIL_KINDS = {"new", "tomorrow", "overdue", "remind"}
+
+
+def send_to(tasks: BackgroundTasks, person: models.User, text: str, subject: str | None = None) -> bool:
+    """
+    Сообщение человеку: в Telegram, если он входил через бота, а иначе — письмом, если
+    у него есть почта и задана тема письма subject. False — написать некуда (например,
+    человека добавили в группу по номеру, а он ещё ни разу не входил).
+    Отправляет FastAPI уже после ответа (tasks) — так приложению не нужно ждать Telegram и почту.
+    """
+    if person.telegram_id:
+        tasks.add_task(telegram.send_message, person.telegram_id, text)
+        return True
+    if subject and person.email:
+        tasks.add_task(mail.send, person.email, subject, f"{text}\n\n{APP_URL}/app/")
+        return True
+    return False
 
 
 def notify(tasks: BackgroundTasks, kind: str, payment: models.Payment) -> bool:
-    """
-    Сообщение в Telegram о платеже: о переводе — владельцу, остальное — плательщику.
-    Текст собираем сразу, а отправляет его FastAPI уже после ответа (tasks) —
-    так приложению не нужно ждать Telegram.
-    """
+    """Сообщение о платеже: о переводе — владельцу, остальное — плательщику. Как — см. send_to."""
     to = payment.group.owner if kind == "sent" else payment.user
-    if not to.telegram_id:
-        return False  # человек ещё ни разу не входил через Telegram — писать некуда
     text = tr(*PAYMENT_MESSAGES[kind], lang=to.language).format(
         service=payment.group.service_name,
         period=payment.period,
@@ -513,8 +576,123 @@ def notify(tasks: BackgroundTasks, kind: str, payment: models.Payment) -> bool:
         phone=payment.group.owner.phone,
         name=payment.user.name,
     )
-    tasks.add_task(telegram.send_message, to.telegram_id, text)
-    return True
+    subject = None
+    if kind in EMAIL_KINDS:
+        subject = tr(
+            "SubShare: оплата подписки", "SubShare: жазылым төлемі", "SubShare: subscription payment",
+            lang=to.language,
+        )
+    return send_to(tasks, to, text, subject)
+
+
+# Сообщения об оплате приложения для Android: {amount}, {url} и т.д. подставляются в app_message
+APP_MESSAGES = {
+    # Команде: человек отметил перевод — его нужно найти в Kaspi
+    "team": (
+        "SubShare: перевод за приложение — {amount} от {name} ({phone}). "
+        "Проверьте Kaspi и подтвердите на странице {url}",
+        "SubShare: қосымша үшін аударым — {amount}, жіберуші {name} ({phone}). "
+        "Kaspi-ді тексеріп, мына бетте растаңыз: {url}",
+        "SubShare: app payment of {amount} from {name} ({phone}). "
+        "Check Kaspi and confirm it on {url}",
+    ),
+    "confirmed": (
+        "SubShare: оплата получена — спасибо! Приложение для Android оплачено до {date}.",
+        "SubShare: төлем алынды — рақмет! Android қосымшасы {date} дейін төленді.",
+        "SubShare: payment received — thank you! The Android app is paid until {date}.",
+    ),
+    "rejected": (
+        "SubShare: мы не нашли ваш перевод {amount} за приложение. "
+        "Проверьте перевод и отметьте его снова на сайте: {url}",
+        "SubShare: қосымша үшін {amount} аударымыңызды таппадық. "
+        "Аударымды тексеріп, сайтта қайта белгілеңіз: {url}",
+        "SubShare: we couldn't find your {amount} app payment. "
+        "Please check the transfer and mark it again on the website: {url}",
+    ),
+    "renew": (
+        "SubShare: сегодня последний оплаченный день приложения для Android. "
+        "Чтобы продлить на месяц, переведите {amount} и отметьте перевод на сайте: {url}",
+        "SubShare: бүгін — Android қосымшасының төленген соңғы күні. "
+        "Бір айға ұзарту үшін {amount} аударып, сайтта белгілеңіз: {url}",
+        "SubShare: today is the last paid day of the Android app. "
+        "To renew for a month, send {amount} and mark it on the website: {url}",
+    ),
+}
+
+
+def app_message(tasks: BackgroundTasks, kind: str, person: models.User, **values) -> bool:
+    """Сообщение об оплате приложения: в Telegram или письмом (см. send_to)."""
+    text = tr(*APP_MESSAGES[kind], lang=person.language).format(
+        url=f"{APP_URL}/#download", **values
+    )
+    subject = tr(
+        "SubShare: оплата приложения", "SubShare: қосымша төлемі", "SubShare: app payment",
+        lang=person.language,
+    )
+    return send_to(tasks, person, text, subject)
+
+
+def team(db: Session) -> list[models.User]:
+    """Команда SubShare — аккаунты с номерами из ADMIN_PHONES."""
+    return db.scalars(select(models.User).where(models.User.phone.in_(ADMIN_PHONES))).all()
+
+
+def notify_team(tasks: BackgroundTasks, db: Session, payment: models.AppPayment) -> None:
+    """Команде (ADMIN_PHONES) — в Telegram: пришёл перевод за приложение, его нужно проверить."""
+    for person in team(db):
+        text = tr(*APP_MESSAGES["team"], lang=person.language).format(
+            amount=format_tenge(payment.amount),
+            name=payment.user.name,
+            phone=payment.user.phone,
+            url=f"{APP_URL}/admin.html",
+        )
+        send_to(tasks, person, text)  # без темы: команде — только в Telegram
+
+
+def app_paid_until(db: Session, user: models.User) -> date | None:
+    """До какого дня у человека оплачено приложение (переводы, которые не нашлись, не в счёт)."""
+    return db.scalar(
+        select(func.max(models.AppPayment.paid_until))
+        .where(models.AppPayment.user_id == user.id)
+        .where(models.AppPayment.status != models.APP_PAYMENT_REJECTED)
+    )
+
+
+def app_access(db: Session, user: models.User) -> schemas.AppAccessOut:
+    """Оплачено ли приложение. Отмеченный, но ещё не проверенный перевод тоже считается:
+    скачать можно сразу, а команда проверит перевод позже."""
+    paid_until = app_paid_until(db, user)
+    waiting = db.scalar(
+        select(func.count())
+        .select_from(models.AppPayment)
+        .where(models.AppPayment.user_id == user.id)
+        .where(models.AppPayment.status == models.APP_PAYMENT_SENT)
+    )
+    paid = paid_until is not None and paid_until >= today_kz()
+    return schemas.AppAccessOut(
+        enabled=bool(KASPI_PHONE),
+        price=APP_PRICE,
+        kaspi_phone=KASPI_PHONE or None,
+        kaspi_name=KASPI_NAME or None,
+        free=user.free_access,
+        paid_until=paid_until,
+        waiting=waiting > 0,
+        can_download=not KASPI_PHONE or user.free_access or paid,
+    )
+
+
+def app_payment_to_schema(payment: models.AppPayment) -> schemas.AppPaymentOut:
+    return schemas.AppPaymentOut(
+        id=payment.id,
+        user_name=payment.user.name,
+        phone=payment.user.phone,
+        email=payment.user.email,
+        amount=payment.amount,
+        status=payment.status,
+        paid_until=payment.paid_until,
+        # Время UTC — с поясом: страница покажет его по часам компьютера
+        created_at=payment.created_at.replace(microsecond=0, tzinfo=timezone.utc),
+    )
 
 
 def average_ratings(db: Session, user_ids: list[int]) -> dict[int, tuple[float, int]]:
@@ -607,10 +785,39 @@ def payment_to_schema(payment: models.Payment) -> schemas.PaymentOut:
         paid_at=payment.paid_at,
         owner_name=payment.group.owner.name,
         owner_phone=payment.group.owner.phone,
+        # Напоминали сегодня — и было куда: у человека есть Telegram или почта
+        reminded_today=payment.reminded_on == today_kz()
+        and bool(payment.user.telegram_id or payment.user.email),
     )
 
 
-def message_to_schema(message: models.Message) -> schemas.MessageOut:
+REPLY_PREVIEW = 200  # сколько первых символов исходного сообщения показываем в цитате
+
+
+def reply_to_schema(db: Session, model, reply_to_id: int | None) -> schemas.ReplyOut | None:
+    """
+    Цитата в ответе: кто написал исходное сообщение и его начало. model — models.Message
+    (чат группы) или models.DirectMessage (личный чат). Исходное удалили — None.
+    """
+    # db.get сначала ищет среди уже загруженного: обычно отвечают на соседние сообщения,
+    # и лишнего запроса к базе нет
+    original = db.get(model, reply_to_id) if reply_to_id is not None else None
+    if original is None:
+        return None
+    if model is models.Message:
+        author_id, invite = original.user_id, False
+    else:
+        author_id, invite = original.from_user_id, original.invite_group_id is not None
+    return schemas.ReplyOut(
+        id=original.id,
+        user_id=author_id,
+        user_name=db.get(models.User, author_id).name,
+        text=original.text[:REPLY_PREVIEW],
+        invite=invite,
+    )
+
+
+def message_to_schema(db: Session, message: models.Message) -> schemas.MessageOut:
     return schemas.MessageOut(
         id=message.id,
         user_id=message.user_id,
@@ -619,6 +826,277 @@ def message_to_schema(message: models.Message) -> schemas.MessageOut:
         # В базе время UTC без часового пояса. Отдаём его с поясом (и без долей секунды):
         # тогда приложение покажет время по часам телефона
         created_at=message.created_at.replace(microsecond=0, tzinfo=timezone.utc),
+        edited=message.edited_at is not None,
+        reply_to_id=message.reply_to_id,
+        reply_to=reply_to_schema(db, models.Message, message.reply_to_id),
+    )
+
+
+def message_not_found() -> HTTPException:
+    return HTTPException(
+        status.HTTP_404_NOT_FOUND,
+        tr("Сообщение не найдено", "Хабарлама табылмады", "Message not found"),
+    )
+
+
+def reply_not_found() -> HTTPException:
+    return HTTPException(
+        status.HTTP_404_NOT_FOUND,
+        tr(
+            "Сообщение, на которое вы отвечаете, не найдено",
+            "Жауап беріп отырған хабарлама табылмады",
+            "The message you're replying to wasn't found",
+        ),
+    )
+
+
+def find_group_message(db: Session, group: models.SubscriptionGroup, message_id: int) -> models.Message:
+    """Сообщение из чата этой группы. Нет такого (или оно из другой группы) — 404."""
+    message = db.get(models.Message, message_id)
+    if message is None or message.group_id != group.id:
+        raise message_not_found()
+    return message
+
+
+def change_text(message: models.Message | models.DirectMessage, text: str) -> None:
+    """Новый текст сообщения. Если он и правда другой — запоминаем, когда изменили."""
+    if text != message.text:
+        message.text = text
+        message.edited_at = utcnow()
+
+
+# ---------- Поиск людей и личные чаты: вспомогательные функции ----------
+
+LISTINGS_LIMIT = 200  # сколько самых новых анкет отдаём в ленту
+
+
+def invitation_for(group: models.SubscriptionGroup) -> schemas.InvitationOut:
+    """Что за группа — для приглашения и анкеты: цена, доля новичка, свободные места."""
+    count = len(group.memberships)
+    return schemas.InvitationOut(
+        group_name=group.name,
+        service_name=group.service_name,
+        owner_name=group.owner.name,
+        total_price=group.total_price,
+        # Новичок встанет в группе последним, а у последнего доля самая маленькая
+        share=split_price(group.total_price, count + 1)[-1],
+        billing_day=group.billing_day,
+        members_count=count,
+        max_members=group.max_members,
+    )
+
+
+def is_full(group: models.SubscriptionGroup | None) -> bool:
+    """В группе больше нет мест. None — анкета «ищу группу», у неё группы нет."""
+    return group is not None and len(group.memberships) >= group.max_members
+
+
+def no_free_places() -> HTTPException:
+    return HTTPException(
+        status.HTTP_400_BAD_REQUEST,
+        tr("В группе нет свободных мест", "Топта бос орын жоқ", "The group has no free places"),
+    )
+
+
+def person_not_found() -> HTTPException:
+    return HTTPException(
+        status.HTTP_404_NOT_FOUND, tr("Человек не найден", "Адам табылмады", "Person not found")
+    )
+
+
+def blocked_ids(db: Session, user: models.User) -> set[int]:
+    """С кем у человека блокировка — в любую сторону: он заблокировал или заблокировали его."""
+    rows = db.execute(
+        select(models.Block.user_id, models.Block.blocked_user_id).where(
+            or_(models.Block.user_id == user.id, models.Block.blocked_user_id == user.id)
+        )
+    ).all()
+    return {blocked if who == user.id else who for who, blocked in rows}
+
+
+def block_owners(db: Session, user: models.User, other: models.User) -> set[int]:
+    """Кто из двоих кого заблокировал: id заблокировавших. Пусто — блокировки нет."""
+    return set(
+        db.scalars(
+            select(models.Block.user_id).where(
+                or_(
+                    and_(models.Block.user_id == user.id, models.Block.blocked_user_id == other.id),
+                    and_(models.Block.user_id == other.id, models.Block.blocked_user_id == user.id),
+                )
+            )
+        ).all()
+    )
+
+
+def between(user_id: int, other_id: int):
+    """Условие для запроса: личные сообщения этих двух людей — в обе стороны."""
+    return or_(
+        and_(models.DirectMessage.from_user_id == user_id, models.DirectMessage.to_user_id == other_id),
+        and_(models.DirectMessage.from_user_id == other_id, models.DirectMessage.to_user_id == user_id),
+    )
+
+
+def chat_partner(db: Session, user: models.User, user_id: int) -> models.User:
+    """
+    С кем переписываемся. Написать первым можно только автору анкеты, а дальше — тому,
+    с кем уже есть переписка. Остальным — 404: так нельзя писать кому угодно, перебирая id.
+    """
+    if user_id == user.id:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            tr("Это вы", "Бұл — сіз", "That's you"),
+        )
+    other = db.get(models.User, user_id)
+    if other is None:
+        raise person_not_found()
+    has_listing = db.scalar(select(models.Listing.id).where(models.Listing.user_id == other.id).limit(1))
+    talked = db.scalar(select(models.DirectMessage.id).where(between(user.id, other.id)).limit(1))
+    if has_listing is None and talked is None:
+        raise person_not_found()
+    return other
+
+
+def check_can_write(db: Session, user: models.User, other: models.User) -> None:
+    """Писать нельзя, если кто-то из двоих заблокировал другого."""
+    blockers = block_owners(db, user, other)
+    if user.id in blockers:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            tr(
+                "Вы заблокировали этого человека — разблокируйте, чтобы написать",
+                "Сіз бұл адамды бұғаттадыңыз — жазу үшін бұғаттан шығарыңыз",
+                "You blocked this person — unblock them to write",
+            ),
+        )
+    if blockers:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            tr(
+                "Этот человек не принимает от вас сообщения",
+                "Бұл адам сізден хабарлама қабылдамайды",
+                "This person doesn't accept messages from you",
+            ),
+        )
+
+
+def listing_to_schema(
+    listing: models.Listing, user: models.User, ratings: dict[int, tuple[float, int]]
+) -> schemas.ListingOut:
+    rating, count = ratings.get(listing.user_id, (None, 0))
+    return schemas.ListingOut(
+        id=listing.id,
+        kind=listing.kind,
+        service_name=listing.service_name,
+        text=listing.text,
+        created_at=listing.created_at.replace(microsecond=0, tzinfo=timezone.utc),
+        mine=listing.user_id == user.id,
+        user_id=listing.user_id,
+        user_name=listing.user.name,
+        rating=rating,
+        ratings_count=count,
+        group_id=listing.group_id,
+        group=invitation_for(listing.group) if listing.group else None,
+    )
+
+
+def direct_message_to_schema(
+    db: Session, message: models.DirectMessage, user: models.User
+) -> schemas.DirectMessageOut:
+    invitation = None
+    joined = False
+    if message.invite_group_id is not None:
+        group = db.get(models.SubscriptionGroup, message.invite_group_id)
+        # Приглашение работает, пока группа есть и пригласивший — её владелец
+        if group is not None and group.owner_id == message.from_user_id:
+            invitation = invitation_for(group)
+            joined = find_membership(group, message.to_user_id) is not None
+    return schemas.DirectMessageOut(
+        id=message.id,
+        from_me=message.from_user_id == user.id,
+        text=message.text,
+        created_at=message.created_at.replace(microsecond=0, tzinfo=timezone.utc),
+        edited=message.edited_at is not None,
+        reply_to_id=message.reply_to_id,
+        reply_to=reply_to_schema(db, models.DirectMessage, message.reply_to_id),
+        invite_group_id=message.invite_group_id,
+        invitation=invitation,
+        joined=joined,
+    )
+
+
+# Бот — получателю личного сообщения. url ведёт прямо в переписку
+DIRECT_MESSAGES = {
+    "message": (
+        "SubShare: {name} пишет вам: «{text}». Ответить: {url}",
+        "SubShare: {name} сізге жазды: «{text}». Жауап беру: {url}",
+        "SubShare: {name} wrote to you: “{text}”. Reply: {url}",
+    ),
+    "invite": (
+        "SubShare: {name} приглашает вас в группу «{group}». Посмотреть: {url}",
+        "SubShare: {name} сізді «{group}» тобына шақырады. Қарау: {url}",
+        "SubShare: {name} invites you to the group “{group}”. Take a look: {url}",
+    ),
+}
+
+
+def notify_direct(
+    tasks: BackgroundTasks,
+    db: Session,
+    message: models.DirectMessage,
+    sender: models.User,
+    recipient: models.User,
+    group: models.SubscriptionGroup | None = None,
+) -> None:
+    """
+    Пишем в Telegram о новом личном сообщении — только о первом непрочитанном: пока человек
+    не откроет переписку, бот больше не пишет. Без Telegram не пишем совсем: письма бережём
+    для кодов входа (Gmail — 100 писем в день).
+    """
+    unread_before = db.scalar(
+        select(func.count())
+        .select_from(models.DirectMessage)
+        .where(models.DirectMessage.from_user_id == sender.id)
+        .where(models.DirectMessage.to_user_id == recipient.id)
+        .where(models.DirectMessage.is_read.is_(False))
+        .where(models.DirectMessage.id != message.id)
+    )
+    if unread_before:
+        return
+    preview = message.text if len(message.text) <= 100 else message.text[:100] + "…"
+    text = tr(*DIRECT_MESSAGES["invite" if group else "message"], lang=recipient.language).format(
+        name=sender.name,
+        text=preview,
+        group=group.name if group else "",
+        url=f"{APP_URL}/app/chat/{sender.id}",
+    )
+    send_to(tasks, recipient, text)  # без темы письма — только в Telegram
+
+
+# Причины жалоб — для сообщения команде
+REPORT_REASONS = {
+    "fraud": ("мошенничество", "алаяқтық", "fraud"),
+    "spam": ("спам или реклама", "спам немесе жарнама", "spam or ads"),
+    "rude": ("грубость", "дөрекілік", "rudeness"),
+    "other": ("другое", "басқа", "other"),
+}
+
+
+def report_to_schema(db: Session, report: models.Report) -> schemas.ReportOut:
+    # Анкету могли уже удалить — тогда и кнопки «Удалить анкету» нет
+    listing_alive = (
+        report.listing_id is not None and db.get(models.Listing, report.listing_id) is not None
+    )
+    return schemas.ReportOut(
+        id=report.id,
+        from_name=report.from_user.name,
+        user_id=report.user_id,
+        user_name=report.user.name,
+        user_phone=report.user.phone,
+        reason=report.reason,
+        details=report.details,
+        listing_id=report.listing_id if listing_alive else None,
+        resolved=report.resolved,
+        created_at=report.created_at.replace(microsecond=0, tzinfo=timezone.utc),
     )
 
 
@@ -783,7 +1261,9 @@ def telegram_contact(db: Session, contact: dict, telegram_id: int, lang: str, re
     description=(
         "Вызывается раз в день по расписанию (cron-job.org) с заголовком X-Cron-Secret. "
         "В начале месяца выставляет счета во всех группах, а должникам напоминает "
-        "об оплате в Telegram: за день до срока и после срока каждые 3 дня."
+        "об оплате в Telegram (кто входит по почте — письмом): за день до срока и после "
+        "срока каждые 3 дня. Тем, у кого сегодня последний оплаченный день приложения "
+        "для Android, напоминает продлить."
     ),
 )
 def daily_tasks(
@@ -836,8 +1316,23 @@ def daily_tasks(
         sent = notify(tasks, kind, payment)
         if kind != "new":
             reminders += sent
+
+    # Приложение для Android: в последний оплаченный день напоминаем продлить
+    app_reminders = 0
+    ending = db.scalars(
+        select(models.AppPayment)
+        .where(models.AppPayment.status != models.APP_PAYMENT_REJECTED)
+        .where(models.AppPayment.paid_until == today)
+        .options(selectinload(models.AppPayment.user))
+    ).all()
+    for app_payment in ending:
+        person = app_payment.user
+        if not KASPI_PHONE or app_payment.reminded_on == today or app_paid_until(db, person) > today:
+            continue  # оплата выключена, сегодня уже напоминали или человек уже продлил
+        app_payment.reminded_on = today
+        app_reminders += app_message(tasks, "renew", person, amount=format_tenge(APP_PRICE))
     db.commit()
-    return {"invoices": len(new_payments), "reminders": reminders}
+    return {"invoices": len(new_payments), "reminders": reminders, "app_reminders": app_reminders}
 
 
 # ---------- Вход ----------
@@ -1110,8 +1605,9 @@ def update_me(
     summary="Удалить мой аккаунт",
     description=(
         "Удаляет аккаунт насовсем: мои группы (вместе с их участниками, счетами и чатом), "
-        "моё участие в чужих группах, мои счета, сообщения в чатах, оценки (и мои, и мне) "
-        "и все ключи входа."
+        "моё участие в чужих группах, мои счета, сообщения в чатах, оценки (и мои, и мне), "
+        "отметки об оплате приложения, анкеты, личные сообщения, блокировки и жалобы "
+        "(и мои, и на меня) и все ключи входа."
     ),
 )
 def delete_me(user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
@@ -1120,8 +1616,28 @@ def delete_me(user: models.User = Depends(get_current_user), db: Session = Depen
     ).all():
         db.delete(group)
     db.flush()
-    for table in (models.Payment, models.Membership, models.Token, models.LoginRequest, models.Message):
+    tables = (
+        models.Payment, models.Membership, models.Token, models.LoginRequest, models.Message,
+        models.AppPayment, models.Listing,
+    )
+    for table in tables:
         db.execute(delete(table).where(table.user_id == user.id))
+    # Личные сообщения, блокировки и жалобы — и от человека, и ему
+    db.execute(
+        delete(models.DirectMessage).where(
+            or_(models.DirectMessage.from_user_id == user.id, models.DirectMessage.to_user_id == user.id)
+        )
+    )
+    db.execute(
+        delete(models.Block).where(
+            or_(models.Block.user_id == user.id, models.Block.blocked_user_id == user.id)
+        )
+    )
+    db.execute(
+        delete(models.Report).where(
+            or_(models.Report.from_user_id == user.id, models.Report.user_id == user.id)
+        )
+    )
     db.execute(
         delete(models.Rating).where(
             or_(models.Rating.from_user_id == user.id, models.Rating.to_user_id == user.id)
@@ -1252,6 +1768,9 @@ def update_group(
 
     for field, value in changes.items():
         setattr(group, field, value)
+    # Анкета группы в «Поиске людей» показывает тот же сервис, что и группа
+    for listing in group.listings:
+        listing.service_name = group.service_name
     db.commit()
     db.refresh(group)
     return group_to_schema(db, group, user)
@@ -1290,6 +1809,75 @@ def invite_member(
     add_member_to_group(db, group, friend.id)
     db.commit()
     db.refresh(group)
+    return group_to_schema(db, group, user)
+
+
+@app.post(
+    "/groups/{group_id}/invite-link",
+    response_model=schemas.InviteLinkOut,
+    tags=["Группы"],
+    summary="Ссылка-приглашение в группу (владелец)",
+    description=(
+        "Ссылку владелец отправляет в общий чат: кто откроет её и войдёт в SubShare, "
+        "вступит в группу сам — вводить номер каждого не нужно. С ?reset=true делается "
+        "новая ссылка, а старая перестаёт работать (например, если её переслали чужим)."
+    ),
+)
+def get_invite_link(
+    group_id: int,
+    reset: bool = False,
+    user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    group = get_my_group(db, group_id, user)
+    check_owner(group, user)
+    if group.invite_code is None or reset:
+        group.invite_code = new_invite_code()
+        db.commit()
+    return invite_link_out(group)
+
+
+@app.get(
+    "/join/{code}",
+    response_model=schemas.InvitationOut,
+    tags=["Группы"],
+    summary="Приглашение по ссылке: что за группа",
+    description="Работает без входа: человек видит, куда его зовут и сколько платить, ещё до регистрации.",
+)
+def get_invitation(code: str, db: Session = Depends(get_db)):
+    return invitation_for(find_group_by_invite(db, code))
+
+
+@app.post(
+    "/join/{code}",
+    response_model=schemas.GroupOut,
+    tags=["Группы"],
+    summary="Вступить в группу по ссылке-приглашению",
+    description="Если вы уже в группе — просто вернёт её. Владелец получит сообщение в Telegram.",
+)
+def join_by_link(
+    code: str,
+    tasks: BackgroundTasks,
+    user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    group = find_group_by_invite(db, code)
+    if find_membership(group, user.id) is None:
+        add_member_to_group(db, group, user.id)  # группа полная — ошибка 400
+        db.commit()
+        db.refresh(group)
+        # По ссылке может вступить и тот, кому её переслали, — владелец должен об этом знать
+        owner = group.owner
+        text = tr(
+            "SubShare: в группе «{group}» новый участник — {name} (по ссылке-приглашению). "
+            "Если это не ваш знакомый, уберите участника из группы и сделайте новую ссылку.",
+            "SubShare: «{group}» тобында жаңа қатысушы — {name} (шақыру сілтемесі арқылы). "
+            "Егер бұл таныс адам болмаса, оны топтан шығарып, жаңа сілтеме жасаңыз.",
+            "SubShare: {name} joined your group “{group}” with the invite link. "
+            "If you don't know them, remove them from the group and make a new link.",
+            lang=owner.language,
+        ).format(group=group.name, name=user.name)
+        send_to(tasks, owner, text)
     return group_to_schema(db, group, user)
 
 
@@ -1520,6 +2108,59 @@ def mark_not_received(
     return payment_to_schema(payment)
 
 
+@app.post(
+    "/payments/{payment_id}/remind",
+    response_model=schemas.PaymentOut,
+    tags=["Платежи"],
+    summary="Напомнить участнику об оплате (владелец)",
+    description=(
+        "Бот напомнит участнику в Telegram, а если он входит по почте — придёт письмо. "
+        "По одному счёту — не чаще раза в день (вместе с напоминаниями по расписанию)."
+    ),
+)
+def remind_payment(
+    payment_id: int,
+    tasks: BackgroundTasks,
+    user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    payment = get_payment(db, payment_id, user)
+    check_owner(payment.group, user)
+    if payment.status != models.PAYMENT_PENDING:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            tr(
+                "Напомнить можно только о счёте, который ещё не оплачен",
+                "Тек әлі төленбеген шот туралы еске салуға болады",
+                "You can only send a reminder about an unpaid bill",
+            ),
+        )
+    if not (payment.user.telegram_id or payment.user.email):
+        name = payment.user.name
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            tr(
+                f"{name} пока не пользуется SubShare — бот не знает, куда написать. Напомните лично",
+                f"{name} әлі SubShare-ді пайдаланбайды — бот қайда жазарын білмейді. Өзіңіз еске салыңыз",
+                f"{name} isn't using SubShare yet, so the bot can't reach them. Remind them yourself",
+            ),
+        )
+    today = today_kz()
+    if payment.reminded_on == today:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            tr(
+                "Сегодня уже напоминали — снова можно будет завтра",
+                "Бүгін еске салынды — ертең қайта болады",
+                "A reminder was already sent today — try again tomorrow",
+            ),
+        )
+    payment.reminded_on = today
+    db.commit()
+    notify(tasks, "remind", payment)
+    return payment_to_schema(payment)
+
+
 # ---------- Чат группы ----------
 
 
@@ -1552,7 +2193,15 @@ def list_messages(
         .limit(CHAT_PAGE + 1)
     ).all()
     # Отдаём по порядку — от старых к новым
-    messages = [message_to_schema(m) for m in reversed(newest[:CHAT_PAGE])]
+    messages = [message_to_schema(db, m) for m in reversed(newest[:CHAT_PAGE])]
+    pinned = db.scalar(
+        select(models.Message)
+        .where(models.Message.group_id == group.id)
+        .where(models.Message.pinned_at.is_not(None))
+        .order_by(models.Message.pinned_at.desc())
+        .limit(1)
+    )
+    pinned_out = message_to_schema(db, pinned) if pinned else None
     # Человек дочитал до последнего сообщения. Условие «меньше» проверяет сама база: если два
     # запроса пришли одновременно, тот, что видел меньше сообщений, не вернёт отметку назад
     last_id = messages[-1].id if messages else 0
@@ -1565,7 +2214,7 @@ def list_messages(
             .values(chat_read_id=last_id)
         )
         db.commit()
-    return schemas.MessagesOut(messages=messages, has_more=len(newest) > CHAT_PAGE)
+    return schemas.MessagesOut(messages=messages, has_more=len(newest) > CHAT_PAGE, pinned=pinned_out)
 
 
 @app.post(
@@ -1574,7 +2223,10 @@ def list_messages(
     status_code=status.HTTP_201_CREATED,
     tags=["Чат"],
     summary="Написать в чат группы",
-    description="Писать в чат могут все участники группы. Сообщение — до 1000 символов.",
+    description=(
+        "Писать в чат могут все участники группы. Сообщение — до 1000 символов. "
+        "reply_to_id — ответ на сообщение этого же чата: в чате над ответом будет цитата."
+    ),
 )
 def send_message(
     group_id: int,
@@ -1583,10 +2235,14 @@ def send_message(
     db: Session = Depends(get_db),
 ):
     group = get_my_group(db, group_id, user)
-    message = models.Message(group_id=group.id, user_id=user.id, text=data.text)
+    if data.reply_to_id is not None:
+        original = db.get(models.Message, data.reply_to_id)
+        if original is None or original.group_id != group.id:
+            raise reply_not_found()
+    message = models.Message(group_id=group.id, user_id=user.id, text=data.text, reply_to_id=data.reply_to_id)
     db.add(message)
     db.flush()  # чтобы у сообщения появились id и время
-    result = message_to_schema(message)
+    result = message_to_schema(db, message)
     db.commit()
     return result
 
@@ -1605,15 +2261,89 @@ def delete_message(
     db: Session = Depends(get_db),
 ):
     group = get_my_group(db, group_id, user)
-    message = db.get(models.Message, message_id)
-    if message is None or message.group_id != group.id:
-        raise HTTPException(
-            status.HTTP_404_NOT_FOUND,
-            tr("Сообщение не найдено", "Хабарлама табылмады", "Message not found"),
-        )
+    message = find_group_message(db, group, message_id)
     if message.user_id != user.id:
         check_owner(group, user)  # чужое сообщение может удалить только владелец группы
     db.delete(message)
+    db.commit()
+
+
+@app.patch(
+    "/groups/{group_id}/messages/{message_id}",
+    response_model=schemas.MessageOut,
+    tags=["Чат"],
+    summary="Изменить своё сообщение в чате",
+    description="Только автор. В чате у сообщения появится пометка «изменено» (поле edited).",
+)
+def edit_message(
+    group_id: int,
+    message_id: int,
+    data: schemas.MessageEdit,
+    user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    group = get_my_group(db, group_id, user)
+    message = find_group_message(db, group, message_id)
+    # Чужое сообщение не меняет даже владелец группы: он может только удалить его
+    if message.user_id != user.id:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            tr(
+                "Изменить можно только своё сообщение",
+                "Тек өз хабарламаңызды өзгерте аласыз",
+                "You can only edit your own messages",
+            ),
+        )
+    change_text(message, data.text)
+    db.commit()
+    return message_to_schema(db, message)
+
+
+@app.post(
+    "/groups/{group_id}/messages/{message_id}/pin",
+    status_code=status.HTTP_204_NO_CONTENT,
+    tags=["Чат"],
+    summary="Закрепить сообщение в чате группы",
+    description=(
+        "Только владелец группы. Закреплённое сообщение все видят вверху чата (pinned в ответе "
+        "GET /groups/{group_id}/messages). Закреплено может быть одно: прежнее открепляется."
+    ),
+)
+def pin_message(
+    group_id: int,
+    message_id: int,
+    user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    group = get_my_group(db, group_id, user)
+    check_owner(group, user)
+    message = find_group_message(db, group, message_id)
+    db.execute(
+        update(models.Message)
+        .where(models.Message.group_id == group.id)
+        .where(models.Message.pinned_at.is_not(None))
+        .values(pinned_at=None)
+    )
+    message.pinned_at = utcnow()
+    db.commit()
+
+
+@app.delete(
+    "/groups/{group_id}/messages/{message_id}/pin",
+    status_code=status.HTTP_204_NO_CONTENT,
+    tags=["Чат"],
+    summary="Открепить сообщение в чате группы",
+    description="Только владелец группы.",
+)
+def unpin_message(
+    group_id: int,
+    message_id: int,
+    user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    group = get_my_group(db, group_id, user)
+    check_owner(group, user)
+    find_group_message(db, group, message_id).pinned_at = None
     db.commit()
 
 
@@ -1659,6 +2389,636 @@ def rate_member(
     return group_to_schema(db, group, user)
 
 
+# ---------- Поиск людей ----------
+
+
+@app.get(
+    "/listings",
+    response_model=list[schemas.ListingOut],
+    tags=["Поиск людей"],
+    summary="Анкеты: кто ищет участников, а кто — группу",
+    description=(
+        f"Самые новые анкеты (до {LISTINGS_LIMIT}), сначала новые, и все свои (mine) — даже старые. "
+        "Чужие анкеты групп без свободных мест и анкеты тех, с кем у вас блокировка, "
+        "не показываем. Телефонов в анкетах нет — знакомятся в личном чате."
+    ),
+)
+def list_listings(user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    blocked = blocked_ids(db, user)
+    query = select(models.Listing).options(
+        selectinload(models.Listing.user),
+        selectinload(models.Listing.group).selectinload(models.SubscriptionGroup.memberships),
+        selectinload(models.Listing.group).selectinload(models.SubscriptionGroup.owner),
+    )
+    newest = db.scalars(query.order_by(models.Listing.id.desc()).limit(LISTINGS_LIMIT)).all()
+    # Свои анкеты — всегда, сколько бы новых ни разместили другие: их меняют и удаляют здесь же
+    mine = db.scalars(query.where(models.Listing.user_id == user.id)).all()
+    listings = sorted({listing.id: listing for listing in [*newest, *mine]}.values(), key=lambda l: -l.id)
+    visible = [
+        listing
+        for listing in listings
+        if listing.user_id == user.id or (listing.user_id not in blocked and not is_full(listing.group))
+    ]
+    ratings = average_ratings(db, list({listing.user_id for listing in visible}))
+    return [listing_to_schema(listing, user, ratings) for listing in visible]
+
+
+@app.post(
+    "/listings",
+    response_model=schemas.ListingOut,
+    status_code=status.HTTP_201_CREATED,
+    tags=["Поиск людей"],
+    summary="Разместить анкету",
+    description=(
+        "offer — «Есть группа — ищу участников»: укажите свою группу (group_id), сервис возьмём "
+        "из неё. У группы бывает одна анкета, и в группе должно быть свободное место. "
+        "seek — «Ищу группу»: укажите сервис (service_name). Текст — до 300 символов."
+    ),
+)
+def create_listing(
+    data: schemas.ListingIn,
+    user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    group = None
+    if data.kind == models.LISTING_OFFER:
+        if data.group_id is None:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST, tr("Выберите группу", "Топты таңдаңыз", "Choose a group")
+            )
+        group = get_my_group(db, data.group_id, user)
+        check_owner(group, user)
+        if is_full(group):
+            raise no_free_places()
+        if group.listings:
+            raise HTTPException(
+                status.HTTP_409_CONFLICT,
+                tr(
+                    "У этой группы уже есть анкета",
+                    "Бұл топтың хабарландыруы бар",
+                    "This group already has a listing",
+                ),
+            )
+        service_name = group.service_name
+    else:
+        service_name = data.service_name
+        if not service_name:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST, tr("Укажите сервис", "Сервисті көрсетіңіз", "Choose a service")
+            )
+    listing = models.Listing(
+        user_id=user.id, kind=data.kind, service_name=service_name, text=data.text, group=group
+    )
+    db.add(listing)
+    db.commit()
+    db.refresh(listing)
+    return listing_to_schema(listing, user, average_ratings(db, [user.id]))
+
+
+def my_listing(db: Session, listing_id: int, user: models.User) -> models.Listing:
+    """Своя анкета. Чужую (или удалённую) не находим — 404."""
+    listing = db.get(models.Listing, listing_id)
+    if listing is None or listing.user_id != user.id:
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND,
+            tr("Анкета не найдена", "Хабарландыру табылмады", "Listing not found"),
+        )
+    return listing
+
+
+@app.patch(
+    "/listings/{listing_id}",
+    response_model=schemas.ListingOut,
+    tags=["Поиск людей"],
+    summary="Изменить свою анкету",
+    description=(
+        "Передаются только поля, которые нужно поменять. У анкеты «ищу группу» можно поменять "
+        "сервис и текст, у анкеты группы — только текст: сервис, доля и места берутся из группы."
+    ),
+)
+def update_listing(
+    listing_id: int,
+    data: schemas.ListingUpdate,
+    user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    listing = my_listing(db, listing_id, user)
+    if data.service_name is not None:
+        if listing.kind == models.LISTING_OFFER:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                tr(
+                    "Сервис анкеты группы меняется вместе с группой",
+                    "Топ хабарландыруының сервисі топпен бірге өзгереді",
+                    "A group listing's service changes with the group",
+                ),
+            )
+        listing.service_name = data.service_name
+    if data.text is not None:
+        listing.text = data.text
+    db.commit()
+    db.refresh(listing)
+    return listing_to_schema(listing, user, average_ratings(db, [user.id]))
+
+
+@app.delete(
+    "/listings/{listing_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    tags=["Поиск людей"],
+    summary="Удалить свою анкету",
+)
+def delete_listing(
+    listing_id: int,
+    user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    db.delete(my_listing(db, listing_id, user))
+    db.commit()
+
+
+@app.post(
+    "/users/{user_id}/block",
+    status_code=status.HTTP_204_NO_CONTENT,
+    tags=["Поиск людей"],
+    summary="Заблокировать человека",
+    description=(
+        "Вы больше не сможете писать друг другу и не увидите анкет друг друга. "
+        "Разблокировать — тот же адрес с методом DELETE."
+    ),
+)
+def block_user(
+    user_id: int,
+    user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if user_id == user.id:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            tr("Себя заблокировать нельзя", "Өзіңізді бұғаттауға болмайды", "You can't block yourself"),
+        )
+    if db.get(models.User, user_id) is None:
+        raise person_not_found()
+    already = db.scalar(
+        select(models.Block.id)
+        .where(models.Block.user_id == user.id)
+        .where(models.Block.blocked_user_id == user_id)
+    )
+    if already is None:
+        db.add(models.Block(user_id=user.id, blocked_user_id=user_id))
+        db.commit()
+
+
+@app.delete(
+    "/users/{user_id}/block",
+    status_code=status.HTTP_204_NO_CONTENT,
+    tags=["Поиск людей"],
+    summary="Разблокировать человека",
+)
+def unblock_user(
+    user_id: int,
+    user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    db.execute(
+        delete(models.Block)
+        .where(models.Block.user_id == user.id)
+        .where(models.Block.blocked_user_id == user_id)
+    )
+    db.commit()
+
+
+@app.post(
+    "/reports",
+    status_code=status.HTTP_204_NO_CONTENT,
+    tags=["Поиск людей"],
+    summary="Пожаловаться на человека или его анкету",
+    description=(
+        "Команде SubShare придёт сообщение. С жалобой команда увидит текст анкеты (listing_id) "
+        "или последние сообщения этого человека вам. Повторная жалоба на то же самое, "
+        "пока команда не разобралась, ничего не меняет."
+    ),
+)
+def create_report(
+    data: schemas.ReportIn,
+    tasks: BackgroundTasks,
+    user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    other = chat_partner(db, user, data.user_id)  # жаловаться можно на автора анкеты или собеседника
+    if data.listing_id is not None:
+        listing = db.get(models.Listing, data.listing_id)
+        if listing is None or listing.user_id != other.id:
+            raise HTTPException(
+                status.HTTP_404_NOT_FOUND,
+                tr("Анкета не найдена", "Хабарландыру табылмады", "Listing not found"),
+            )
+        details = f"Анкета «{listing.service_name}»: {listing.text or '(без текста)'}"
+    else:
+        last = db.scalars(
+            select(models.DirectMessage)
+            .where(models.DirectMessage.from_user_id == other.id)
+            .where(models.DirectMessage.to_user_id == user.id)
+            .order_by(models.DirectMessage.id.desc())
+            .limit(10)
+        ).all()
+        details = "\n".join(m.text or "(приглашение в группу)" for m in reversed(last))
+    already = db.scalar(
+        select(models.Report.id)
+        .where(models.Report.from_user_id == user.id)
+        .where(models.Report.user_id == other.id)
+        .where(models.Report.listing_id == data.listing_id)
+        .where(models.Report.resolved.is_(False))
+    )
+    if already is not None:
+        return
+    db.add(
+        models.Report(
+            from_user_id=user.id,
+            user_id=other.id,
+            listing_id=data.listing_id,
+            reason=data.reason,
+            details=details[:2000],
+        )
+    )
+    db.commit()
+    for person in team(db):
+        text = tr(
+            "SubShare: жалоба на {name} ({phone}) — {reason}. Разберитесь на странице {url}",
+            "SubShare: {name} ({phone}) туралы шағым — {reason}. Мына бетте қараңыз: {url}",
+            "SubShare: a report about {name} ({phone}) — {reason}. Check it on {url}",
+            lang=person.language,
+        ).format(
+            name=other.name,
+            phone=other.phone or "—",
+            reason=tr(*REPORT_REASONS[data.reason], lang=person.language),
+            url=f"{APP_URL}/admin.html",
+        )
+        send_to(tasks, person, text)  # команде — только в Telegram
+
+
+# ---------- Личные чаты ----------
+
+
+@app.get(
+    "/chats",
+    response_model=list[schemas.ChatPreviewOut],
+    tags=["Личные чаты"],
+    summary="Мои личные чаты",
+    description="С кем я переписываюсь: последнее сообщение и сколько новых. Сначала — свежие.",
+)
+def list_chats(user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    messages = db.scalars(
+        select(models.DirectMessage)
+        .where(
+            or_(models.DirectMessage.from_user_id == user.id, models.DirectMessage.to_user_id == user.id)
+        )
+        .order_by(models.DirectMessage.id.desc())
+    ).all()
+    last = {}  # собеседник → последнее сообщение (сообщения идут от новых к старым)
+    unread = {}  # собеседник → сколько его сообщений ещё не прочитано
+    for message in messages:
+        other = message.to_user_id if message.from_user_id == user.id else message.from_user_id
+        last.setdefault(other, message)
+        if message.to_user_id == user.id and not message.is_read:
+            unread[other] = unread.get(other, 0) + 1
+    people = {
+        person.id: person
+        for person in db.scalars(select(models.User).where(models.User.id.in_(list(last)))).all()
+    }
+    i_blocked = set(
+        db.scalars(select(models.Block.blocked_user_id).where(models.Block.user_id == user.id)).all()
+    )
+    return [
+        schemas.ChatPreviewOut(
+            user_id=other,
+            user_name=people[other].name,
+            last_text=message.text,
+            last_is_invite=message.invite_group_id is not None,
+            last_from_me=message.from_user_id == user.id,
+            last_at=message.created_at.replace(microsecond=0, tzinfo=timezone.utc),
+            unread=unread.get(other, 0),
+            blocked_by_me=other in i_blocked,
+        )
+        for other, message in last.items()
+    ]
+
+
+# Этот адрес объявлен раньше /chats/{user_id}: иначе «unread» принялось бы за id человека
+@app.get(
+    "/chats/unread",
+    response_model=schemas.UnreadOut,
+    tags=["Личные чаты"],
+    summary="Сколько новых личных сообщений",
+    description="Для числа на вкладке «Чаты»: приложение спрашивает его время от времени.",
+)
+def chats_unread(user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    count = db.scalar(
+        select(func.count())
+        .select_from(models.DirectMessage)
+        .where(models.DirectMessage.to_user_id == user.id)
+        .where(models.DirectMessage.is_read.is_(False))
+    )
+    return schemas.UnreadOut(count=count)
+
+
+@app.get(
+    "/chats/{user_id}",
+    response_model=schemas.ChatOut,
+    tags=["Личные чаты"],
+    summary="Переписка с человеком",
+    description=(
+        f"Последние {CHAT_PAGE} сообщений — от старых к новым; более ранние — с параметром "
+        "before, как в чате группы. Заодно отмечает сообщения прочитанными. Написать первым "
+        "можно автору анкеты, дальше — тому, с кем уже переписывались."
+    ),
+)
+def get_chat(
+    user_id: int,
+    before: int | None = None,
+    user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    other = chat_partner(db, user, user_id)
+    query = select(models.DirectMessage).where(between(user.id, other.id))
+    if before is not None:
+        query = query.where(models.DirectMessage.id < before)
+    newest = db.scalars(query.order_by(models.DirectMessage.id.desc()).limit(CHAT_PAGE + 1)).all()
+    messages = [direct_message_to_schema(db, m, user) for m in reversed(newest[:CHAT_PAGE])]
+    rating, count = average_ratings(db, [other.id]).get(other.id, (None, 0))
+    blockers = block_owners(db, user, other)
+    pinned = db.scalar(
+        select(models.DirectMessage)
+        .where(between(user.id, other.id))
+        .where(models.DirectMessage.pinned_at.is_not(None))
+        .order_by(models.DirectMessage.pinned_at.desc())
+        .limit(1)
+    )
+    result = schemas.ChatOut(
+        user=schemas.ChatUserOut(id=other.id, name=other.name, rating=rating, ratings_count=count),
+        messages=messages,
+        has_more=len(newest) > CHAT_PAGE,
+        blocked_by_me=user.id in blockers,
+        can_write=not blockers,
+        pinned=direct_message_to_schema(db, pinned, user) if pinned else None,
+    )
+    if before is None and newest:
+        # Человек открыл переписку: всё, что ему написали до последнего сообщения на экране, прочитано
+        db.execute(
+            update(models.DirectMessage)
+            .where(models.DirectMessage.from_user_id == other.id)
+            .where(models.DirectMessage.to_user_id == user.id)
+            .where(models.DirectMessage.id <= newest[0].id)
+            .where(models.DirectMessage.is_read.is_(False))
+            .values(is_read=True)
+        )
+        db.commit()
+    return result
+
+
+@app.post(
+    "/chats/{user_id}/messages",
+    response_model=schemas.DirectMessageOut,
+    status_code=status.HTTP_201_CREATED,
+    tags=["Личные чаты"],
+    summary="Написать человеку",
+    description=(
+        "Сообщение — до 1000 символов. О первом непрочитанном сообщении бот напишет получателю "
+        "в Telegram; пока тот не откроет переписку, бот больше не пишет. reply_to_id — ответ "
+        "на сообщение из этой переписки."
+    ),
+)
+def send_direct_message(
+    user_id: int,
+    data: schemas.MessageIn,
+    tasks: BackgroundTasks,
+    user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    other = chat_partner(db, user, user_id)
+    check_can_write(db, user, other)
+    if data.reply_to_id is not None:
+        original = db.get(models.DirectMessage, data.reply_to_id)
+        if original is None or {original.from_user_id, original.to_user_id} != {user.id, other.id}:
+            raise reply_not_found()
+    message = models.DirectMessage(
+        from_user_id=user.id, to_user_id=other.id, text=data.text, reply_to_id=data.reply_to_id
+    )
+    db.add(message)
+    db.flush()  # чтобы у сообщения появились id и время
+    result = direct_message_to_schema(db, message, user)
+    notify_direct(tasks, db, message, user, other)
+    db.commit()
+    return result
+
+
+@app.post(
+    "/chats/{user_id}/invite",
+    response_model=schemas.DirectMessageOut,
+    status_code=status.HTTP_201_CREATED,
+    tags=["Личные чаты"],
+    summary="Пригласить человека в свою группу",
+    description=(
+        "В переписке появится приглашение: человек увидит группу и свою долю и вступит сам. "
+        "Пригласить может только владелец группы, и в группе должно быть свободное место."
+    ),
+)
+def invite_from_chat(
+    user_id: int,
+    data: schemas.ChatInviteIn,
+    tasks: BackgroundTasks,
+    user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    other = chat_partner(db, user, user_id)
+    check_can_write(db, user, other)
+    group = get_my_group(db, data.group_id, user)
+    check_owner(group, user)
+    if find_membership(group, other.id):
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            tr(
+                f"{other.name} уже в этой группе",
+                f"{other.name} осы топта бар",
+                f"{other.name} is already in this group",
+            ),
+        )
+    if is_full(group):
+        raise no_free_places()
+    message = models.DirectMessage(from_user_id=user.id, to_user_id=other.id, invite_group_id=group.id)
+    db.add(message)
+    db.flush()
+    result = direct_message_to_schema(db, message, user)
+    notify_direct(tasks, db, message, user, other, group)
+    db.commit()
+    return result
+
+
+@app.post(
+    "/chats/messages/{message_id}/join",
+    response_model=schemas.GroupOut,
+    tags=["Личные чаты"],
+    summary="Вступить в группу по приглашению из личного чата",
+    description="Если вы уже в группе — просто вернёт её. Владелец получит сообщение в Telegram.",
+)
+def join_from_chat(
+    message_id: int,
+    tasks: BackgroundTasks,
+    user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    message = db.get(models.DirectMessage, message_id)
+    if message is None or message.to_user_id != user.id or message.invite_group_id is None:
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND,
+            tr("Приглашение не найдено", "Шақыру табылмады", "Invite not found"),
+        )
+    group = db.get(models.SubscriptionGroup, message.invite_group_id)
+    # Группу удалили или с владельцем теперь блокировка — приглашение не действует
+    if group is None or group.owner_id != message.from_user_id or block_owners(db, user, group.owner):
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND,
+            tr(
+                "Приглашение больше не действует",
+                "Шақыру енді жарамсыз",
+                "This invite no longer works",
+            ),
+        )
+    if find_membership(group, user.id) is None:
+        add_member_to_group(db, group, user.id)  # мест нет — ошибка 400
+        db.commit()
+        db.refresh(group)
+        owner = group.owner
+        text = tr(
+            "SubShare: в группе «{group}» новый участник — {name} (по вашему приглашению в личном чате).",
+            "SubShare: «{group}» тобында жаңа қатысушы — {name} (жеке чаттағы шақыруыңыз бойынша).",
+            "SubShare: {name} joined your group “{group}” from your invite in a private chat.",
+            lang=owner.language,
+        ).format(group=group.name, name=user.name)
+        send_to(tasks, owner, text)
+    return group_to_schema(db, group, user)
+
+
+def find_direct_message(db: Session, message_id: int, user: models.User) -> models.DirectMessage:
+    """Сообщение из своей переписки (своё или собеседника). Чужую переписку не показываем — 404."""
+    message = db.get(models.DirectMessage, message_id)
+    if message is None or user.id not in (message.from_user_id, message.to_user_id):
+        raise message_not_found()
+    return message
+
+
+def my_direct_message(db: Session, message_id: int, user: models.User) -> models.DirectMessage:
+    """Своё личное сообщение — чтобы изменить или удалить его. Сообщение собеседника — 403."""
+    message = find_direct_message(db, message_id, user)
+    if message.from_user_id != user.id:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            tr(
+                "Изменить или удалить можно только своё сообщение",
+                "Тек өз хабарламаңызды өзгертуге немесе өшіруге болады",
+                "You can only edit or delete your own messages",
+            ),
+        )
+    return message
+
+
+@app.patch(
+    "/chats/messages/{message_id}",
+    response_model=schemas.DirectMessageOut,
+    tags=["Личные чаты"],
+    summary="Изменить своё личное сообщение",
+    description=(
+        "Только автор. У сообщения появится пометка «изменено». Приглашение в группу изменить "
+        "нельзя — его можно удалить и отправить новое. Если кто-то из двоих заблокировал "
+        "другого, менять сообщения нельзя."
+    ),
+)
+def edit_direct_message(
+    message_id: int,
+    data: schemas.MessageEdit,
+    user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    message = my_direct_message(db, message_id, user)
+    if message.invite_group_id is not None:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            tr(
+                "Приглашение нельзя изменить — удалите его и отправьте новое",
+                "Шақыруды өзгерту мүмкін емес — оны өшіріп, жаңасын жіберіңіз",
+                "An invitation can't be edited — delete it and send a new one",
+            ),
+        )
+    # Изменить — почти то же, что написать заново: при блокировке нельзя
+    check_can_write(db, user, db.get(models.User, message.to_user_id))
+    change_text(message, data.text)
+    db.commit()
+    return direct_message_to_schema(db, message, user)
+
+
+@app.delete(
+    "/chats/messages/{message_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    tags=["Личные чаты"],
+    summary="Удалить своё личное сообщение",
+    description=(
+        "Только автор; сообщение пропадёт у обоих. Удалённое приглашение в группу перестаёт "
+        "действовать. Удалить можно и при блокировке."
+    ),
+)
+def delete_direct_message(
+    message_id: int,
+    user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    db.delete(my_direct_message(db, message_id, user))
+    db.commit()
+
+
+@app.post(
+    "/chats/messages/{message_id}/pin",
+    status_code=status.HTTP_204_NO_CONTENT,
+    tags=["Личные чаты"],
+    summary="Закрепить сообщение в личном чате",
+    description=(
+        "Закрепить может любой из двоих — закреплённое оба видят вверху переписки (pinned в ответе "
+        "GET /chats/{user_id}). Закреплено может быть одно: прежнее открепляется. При блокировке "
+        "закреплять нельзя."
+    ),
+)
+def pin_direct_message(
+    message_id: int,
+    user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    message = find_direct_message(db, message_id, user)
+    other_id = message.to_user_id if message.from_user_id == user.id else message.from_user_id
+    check_can_write(db, user, db.get(models.User, other_id))
+    db.execute(
+        update(models.DirectMessage)
+        .where(between(user.id, other_id))
+        .where(models.DirectMessage.pinned_at.is_not(None))
+        .values(pinned_at=None)
+    )
+    message.pinned_at = utcnow()
+    db.commit()
+
+
+@app.delete(
+    "/chats/messages/{message_id}/pin",
+    status_code=status.HTTP_204_NO_CONTENT,
+    tags=["Личные чаты"],
+    summary="Открепить сообщение в личном чате",
+    description="Открепить может любой из двоих — и при блокировке тоже.",
+)
+def unpin_direct_message(
+    message_id: int,
+    user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    find_direct_message(db, message_id, user).pinned_at = None
+    db.commit()
+
+
 # ---------- Команда SubShare ----------
 
 
@@ -1673,8 +3033,7 @@ def rate_member(
     ),
 )
 def admin_stats(user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
-    if user.phone not in ADMIN_PHONES:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, tr("Нет доступа", "Рұқсат жоқ", "Access denied"))
+    check_admin(user)
     users = db.scalars(select(models.User).order_by(models.User.id.desc())).all()
     # Аккаунт — тот, кто сам входил (через Telegram; на компьютере — демо по паролю).
     # Остальных пока только добавили в группу по номеру
@@ -1700,3 +3059,231 @@ def admin_stats(user: models.User = Depends(get_current_user), db: Session = Dep
             for u in accounts
         ],
     )
+
+
+def get_app_payment(db: Session, payment_id: int) -> models.AppPayment:
+    payment = db.get(models.AppPayment, payment_id)
+    if payment is None:
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND,
+            tr(f"Оплата {payment_id} не найдена", f"{payment_id} төлемі табылмады", f"Payment {payment_id} not found"),
+        )
+    return payment
+
+
+@app.get(
+    "/admin/app-payments",
+    response_model=schemas.AppPaymentsOut,
+    tags=["Команда"],
+    summary="Оплаты приложения: какие переводы проверить",
+    description="Для команды SubShare (номера из ADMIN_PHONES): все оплаты приложения, новые сверху.",
+)
+def admin_app_payments(user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    check_admin(user)
+    payments = db.scalars(
+        select(models.AppPayment)
+        .options(selectinload(models.AppPayment.user))
+        .order_by(models.AppPayment.id.desc())
+    ).all()
+    paid = [p for p in payments if p.status == models.APP_PAYMENT_PAID]
+    return schemas.AppPaymentsOut(
+        paid_count=len(paid),
+        paid_total=sum(p.amount for p in paid),
+        payers=len({p.user_id for p in paid}),
+        waiting=sum(p.status == models.APP_PAYMENT_SENT for p in payments),
+        payments=[app_payment_to_schema(p) for p in payments],
+    )
+
+
+@app.post(
+    "/admin/app-payments/{payment_id}/confirm",
+    response_model=schemas.AppPaymentOut,
+    tags=["Команда"],
+    summary="Перевод за приложение пришёл (команда)",
+    description="Человек получит сообщение «Оплата получена». Подтвердить можно и перевод, который сначала не нашли.",
+)
+def admin_confirm_app_payment(
+    payment_id: int,
+    tasks: BackgroundTasks,
+    user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    check_admin(user)
+    payment = get_app_payment(db, payment_id)
+    if payment.status == models.APP_PAYMENT_PAID:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            tr("Эта оплата уже подтверждена", "Бұл төлем расталған", "This payment is already confirmed"),
+        )
+    payment.status = models.APP_PAYMENT_PAID
+    payment.checked_at = utcnow()
+    db.commit()
+    app_message(tasks, "confirmed", payment.user, date=payment.paid_until.strftime("%d.%m.%Y"))
+    return app_payment_to_schema(payment)
+
+
+@app.post(
+    "/admin/app-payments/{payment_id}/reject",
+    response_model=schemas.AppPaymentOut,
+    tags=["Команда"],
+    summary="Перевод за приложение не пришёл (команда)",
+    description="Оплаченные дни не засчитываются; человек получит сообщение и сможет отметить перевод снова.",
+)
+def admin_reject_app_payment(
+    payment_id: int,
+    tasks: BackgroundTasks,
+    user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    check_admin(user)
+    payment = get_app_payment(db, payment_id)
+    if payment.status != models.APP_PAYMENT_SENT:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            tr(
+                "Эту оплату уже проверили",
+                "Бұл төлем тексерілген",
+                "This payment has already been checked",
+            ),
+        )
+    payment.status = models.APP_PAYMENT_REJECTED
+    payment.checked_at = utcnow()
+    db.commit()
+    app_message(tasks, "rejected", payment.user, amount=format_tenge(payment.amount))
+    return app_payment_to_schema(payment)
+
+
+@app.get(
+    "/admin/reports",
+    response_model=list[schemas.ReportOut],
+    tags=["Команда"],
+    summary="Жалобы на людей и анкеты",
+    description="Сначала новые (до 200). Только для номеров из ADMIN_PHONES.",
+)
+def admin_reports(user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    check_admin(user)
+    reports = db.scalars(
+        select(models.Report)
+        .options(selectinload(models.Report.from_user), selectinload(models.Report.user))
+        .order_by(models.Report.id.desc())
+        .limit(200)
+    ).all()
+    return [report_to_schema(db, report) for report in reports]
+
+
+@app.post(
+    "/admin/reports/{report_id}/resolve",
+    status_code=status.HTTP_204_NO_CONTENT,
+    tags=["Команда"],
+    summary="Жалоба разобрана",
+)
+def admin_resolve_report(
+    report_id: int,
+    user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    check_admin(user)
+    report = db.get(models.Report, report_id)
+    if report is None:
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND, tr("Жалоба не найдена", "Шағым табылмады", "Report not found")
+        )
+    report.resolved = True
+    db.commit()
+
+
+@app.delete(
+    "/admin/listings/{listing_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    tags=["Команда"],
+    summary="Удалить чужую анкету (по жалобе)",
+    description="Жалобы на эту анкету отмечаются разобранными.",
+)
+def admin_delete_listing(
+    listing_id: int,
+    user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    check_admin(user)
+    listing = db.get(models.Listing, listing_id)
+    if listing is None:
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND,
+            tr("Анкета не найдена", "Хабарландыру табылмады", "Listing not found"),
+        )
+    db.delete(listing)
+    db.execute(
+        update(models.Report).where(models.Report.listing_id == listing_id).values(resolved=True)
+    )
+    db.commit()
+
+
+# ---------- Оплата приложения для Android ----------
+
+
+@app.get(
+    "/pricing",
+    response_model=schemas.PricingOut,
+    tags=["Оплата приложения"],
+    summary="Цена приложения для Android",
+    description="Работает без входа: сайт показывает цену рядом с кнопкой «Скачать».",
+)
+def get_pricing():
+    return schemas.PricingOut(enabled=bool(KASPI_PHONE), price=APP_PRICE)
+
+
+@app.get(
+    "/me/app-access",
+    response_model=schemas.AppAccessOut,
+    tags=["Оплата приложения"],
+    summary="Оплачено ли у меня приложение для Android",
+)
+def get_app_access(user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    return app_access(db, user)
+
+
+@app.post(
+    "/me/app-access/sent",
+    response_model=schemas.AppAccessOut,
+    tags=["Оплата приложения"],
+    summary="Я перевёл деньги за приложение",
+    description=(
+        "Человек перевёл цену месяца на Kaspi по номеру из GET /me/app-access и отмечает это здесь. "
+        "Скачать APK можно сразу, а команда проверит перевод и подтвердит его на admin.html. "
+        "Каждая оплата — ещё 30 дней: продление начинается с конца прошлой оплаты."
+    ),
+)
+def mark_app_payment_sent(
+    tasks: BackgroundTasks,
+    user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    access = app_access(db, user)
+    if not access.enabled or access.free:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            tr(
+                "Платить не нужно — приложение для вас бесплатно",
+                "Төлеудің қажеті жоқ — қосымша сіз үшін тегін",
+                "No payment needed — the app is free for you",
+            ),
+        )
+    if access.waiting:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            tr(
+                "Мы ещё проверяем ваш прошлый перевод — подождите, пожалуйста",
+                "Алдыңғы аударымыңызды әлі тексеріп жатырмыз — күте тұрыңыз",
+                "We're still checking your previous transfer — please wait",
+            ),
+        )
+    # Оплачено ещё на несколько дней — новый месяц начнётся, когда они закончатся
+    start = max(today_kz(), access.paid_until or today_kz())
+    payment = models.AppPayment(
+        user_id=user.id, amount=APP_PRICE, paid_until=start + timedelta(days=APP_PAID_DAYS)
+    )
+    db.add(payment)
+    db.commit()
+    db.refresh(payment)
+    notify_team(tasks, db, payment)
+    return app_access(db, user)
