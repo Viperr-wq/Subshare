@@ -1551,6 +1551,34 @@ def test_cannot_message_people_without_listing(client):
     assert write(client, first, first, "Привет").status_code == 400
 
 
+def test_write_by_phone(client, bot):
+    first = make_user(client, "Аружан", "+77010000001")
+    second = make_user(client, "Данияр", "+77010000002")
+
+    def by_phone(phone, text="Привет! Это Аружан из группы Netflix"):
+        return client.post("/chats/by-phone", json={"phone": phone, "text": text}, headers=first["auth"])
+
+    # Анкеты у Данияра нет, но Аружан знает его номер — переписка начинается, бот ему пишет
+    response = by_phone("+77010000002")
+    assert response.status_code == 201
+    assert (response.json()["id"], response.json()["name"]) == (second["id"], "Данияр")
+    assert len(bot_notes(bot, second, "пишет вам")) == 1
+
+    # Дальше — обычная переписка: Данияр её видит и может ответить
+    chat = client.get(f"/chats/{first['id']}", headers=second["auth"]).json()
+    assert [m["text"] for m in chat["messages"]] == ["Привет! Это Аружан из группы Netflix"]
+    assert write(client, second, first, "Привет!").status_code == 201
+
+    # Номера нет в SubShare — 404, свой номер — 400, номер не в формате +7XXXXXXXXXX — 422
+    assert by_phone("+77019999999").status_code == 404
+    assert by_phone("+77010000001").status_code == 400
+    assert by_phone("8 701 000 00 02").status_code == 422
+
+    # Данияр заблокировал Аружан — по номеру ей тоже не написать
+    assert client.post(f"/users/{first['id']}/block", headers=second["auth"]).status_code == 204
+    assert by_phone("+77010000002").status_code == 403
+
+
 def test_owner_invites_from_chat(client, bot):
     owner = make_user(client, "Аружан", "+77010000001")
     seeker = make_user(client, "Данияр", "+77010000002")

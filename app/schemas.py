@@ -465,6 +465,15 @@ class ChatInviteIn(BaseModel):
     group_id: int = Field(description="В какую свою группу пригласить")
 
 
+class ChatByPhoneIn(BaseModel):
+    """Первое сообщение человеку по его номеру телефона — переписку можно начать и без анкеты."""
+
+    model_config = STRIP
+
+    phone: str = Field(pattern=PHONE_PATTERN, examples=[" "])
+    text: str = Field(min_length=1, max_length=1000, examples=["Привет!"])
+
+
 # ---------- Платежи ----------
 
 

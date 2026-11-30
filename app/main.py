@@ -938,8 +938,9 @@ def between(user_id: int, other_id: int):
 
 def chat_partner(db: Session, user: models.User, user_id: int) -> models.User:
     """
-    С кем переписываемся. Написать первым можно только автору анкеты, а дальше — тому,
-    с кем уже есть переписка. Остальным — 404: так нельзя писать кому угодно, перебирая id.
+    С кем переписываемся. Написать первым можно автору анкеты (или по номеру телефона —
+    POST /chats/by-phone), а дальше — тому, с кем уже есть переписка. Остальным — 404:
+    так нельзя писать кому угодно, перебирая id.
     """
     if user_id == user.id:
         raise HTTPException(
@@ -2729,7 +2730,8 @@ def chats_unread(user: models.User = Depends(get_current_user), db: Session = De
     description=(
         f"Последние {CHAT_PAGE} сообщений — от старых к новым; более ранние — с параметром "
         "before, как в чате группы. Заодно отмечает сообщения прочитанными. Написать первым "
-        "можно автору анкеты, дальше — тому, с кем уже переписывались."
+        "можно автору анкеты или по номеру телефона (POST /chats/by-phone), дальше — тому, "
+        "с кем уже переписывались."
     ),
 )
 def get_chat(
@@ -2809,6 +2811,49 @@ def send_direct_message(
     notify_direct(tasks, db, message, user, other)
     db.commit()
     return result
+
+
+@app.post(
+    "/chats/by-phone",
+    response_model=schemas.ChatUserOut,
+    status_code=status.HTTP_201_CREATED,
+    tags=["Личные чаты"],
+    summary="Написать человеку по номеру телефона",
+    description=(
+        "Первое сообщение тому, чей номер вы знаете, — так переписку можно начать и без анкеты. "
+        "В ответе — собеседник; дальше переписка идёт как обычно (GET /chats/{user_id}). "
+        "Человека с таким номером нет в SubShare — 404."
+    ),
+)
+def send_direct_by_phone(
+    data: schemas.ChatByPhoneIn,
+    tasks: BackgroundTasks,
+    user: models.User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    other = db.scalar(select(models.User).where(models.User.phone == data.phone))
+    if other is None:
+        raise HTTPException(
+            status.HTTP_404_NOT_FOUND,
+            tr(
+                "Человека с таким номером нет в SubShare",
+                "SubShare-де мұндай нөмірі бар адам жоқ",
+                "There's no one with this number on SubShare",
+            ),
+        )
+    if other.id == user.id:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            tr("Это ваш номер", "Бұл — сіздің нөміріңіз", "That's your own number"),
+        )
+    check_can_write(db, user, other)
+    message = models.DirectMessage(from_user_id=user.id, to_user_id=other.id, text=data.text)
+    db.add(message)
+    db.flush()  # чтобы у сообщения появился id: по нему бот решает, писать ли получателю
+    notify_direct(tasks, db, message, user, other)
+    db.commit()
+    rating, count = average_ratings(db, [other.id]).get(other.id, (None, 0))
+    return schemas.ChatUserOut(id=other.id, name=other.name, rating=rating, ratings_count=count)
 
 
 @app.post(
