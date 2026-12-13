@@ -1,5 +1,5 @@
 // Страница статистики (admin.html). Вход, запросы к серверу и formatPhone, formatTenge,
-// formatDate — из script.js. Сервер (GET /admin/stats, /admin/app-payments, /admin/reports)
+// formatDate — из script.js. Сервер (GET /admin/stats, /admin/app-payments, /admin/reports, /admin/feedback)
 // отдаёт данные только номерам из ADMIN_PHONES — настройка на Render.
 
 const statusText = document.getElementById("status");
@@ -59,6 +59,7 @@ async function loadStats() {
   document.getElementById("stats").hidden = false;
   loadAppPayments();
   loadReports();
+  loadFeedback();
 }
 
 // ---------- Оплата приложения для Android ----------
@@ -193,6 +194,48 @@ function reportButton(title, action, report) {
     });
   });
   return button;
+}
+
+// ---------- Отзывы ----------
+
+const FEEDBACK_SOURCES = { site: "сайт", app: "приложение" };
+
+async function loadFeedback() {
+  const empty = document.getElementById("feedback-empty");
+  let data;
+  try {
+    data = await api("GET", "/admin/feedback", null, getSession().token);
+  } catch (e) {
+    empty.textContent = e.message;
+    empty.hidden = false;
+    return;
+  }
+  document.getElementById("feedback-count").textContent = data.count;
+  document.getElementById("feedback-average").textContent =
+    data.average === null ? "—" : String(data.average).replace(".", ",");
+
+  // textContent, а не innerHTML: текст отзыва пишет кто угодно
+  const rows = document.getElementById("feedback");
+  rows.replaceChildren();
+  for (const item of data.items) {
+    // Кто: имя и телефон, если человек вошёл в аккаунт, иначе — контакт, который оставил гость
+    const author = item.user_name
+      ? [item.user_name, item.user_phone && formatPhone(item.user_phone)].filter(Boolean).join(", ")
+      : `гость${item.contact ? `: ${item.contact}` : ""}`;
+    const row = rows.insertRow();
+    for (const value of [
+      new Date(item.created_at).toLocaleString("ru-RU", { dateStyle: "short", timeStyle: "short" }),
+      "★".repeat(item.stars) + "☆".repeat(5 - item.stars),
+      item.text || "—",
+      author,
+      FEEDBACK_SOURCES[item.source] || item.source,
+    ]) {
+      row.insertCell().textContent = value;
+    }
+    row.cells[2].className = "report-details";
+  }
+  empty.textContent = "Отзывов пока нет.";
+  empty.hidden = data.items.length > 0;
 }
 
 loadStats();

@@ -1,5 +1,5 @@
-// Сайт SubShare: языки, вход через Telegram, ссылки на приложение и оплата приложения для Android.
-// Этот файл подключают обе страницы: index.html и admin.html.
+// Сайт SubShare: языки, вход через Telegram, ссылки на приложение, оплата приложения для Android,
+// отзыв и Google Analytics. Этот файл подключают все страницы: index.html, brand.html и admin.html.
 
 // На своём компьютере сайт работает с локальным сервером (fastapi dev) и приложением (npx expo start)
 const LOCAL = ["localhost", "127.0.0.1"].includes(location.hostname);
@@ -13,6 +13,30 @@ const APK_URL = "https://github.com/Viperr-wq/Subshare/releases/latest/download/
 const SESSION_KEY = "subshare.session"; // { token, user }
 const LANGUAGE_KEY = "subshare.language";
 const LANGUAGES = ["ru", "kk", "en"];
+
+// ---------- Google Analytics ----------
+// Идентификатор потока GA4 вида G-XXXXXXXXXX — как его получить, написано в DEPLOY.md (шаг 11).
+// Пока он пустой, аналитика выключена. На своём компьютере и на странице статистики она не работает.
+const GA_ID = "";
+const TRACKING = Boolean(GA_ID) && !LOCAL && !location.pathname.endsWith("admin.html");
+
+window.dataLayer = window.dataLayer || [];
+function gtag() {
+  window.dataLayer.push(arguments); // так требует Google: в очередь кладётся именно arguments
+}
+if (TRACKING) {
+  const script = document.createElement("script");
+  script.async = true;
+  script.src = `https://www.googletagmanager.com/gtag/js?id=${GA_ID}`;
+  document.head.append(script);
+  gtag("js", new Date());
+  gtag("config", GA_ID);
+}
+
+// Событие для отчётов Google Analytics: вход, оплата, скачивание APK, отзыв
+function track(name, params = {}) {
+  if (TRACKING) gtag("event", name, params);
+}
 
 // ---------- Языки ----------
 
@@ -44,11 +68,14 @@ const texts = [...document.querySelectorAll("[data-t]")].map((el) => [
   el,
   el.innerHTML.trim().replace(/\s+/g, " "),
 ]);
+// У картинок с data-t-alt переводится подпись alt (её читает экранный диктор и поисковики)
+const altTexts = [...document.querySelectorAll("[data-t-alt]")].map((el) => [el, el.alt]);
 
 function setLanguage(code) {
   language = code;
   document.documentElement.lang = code;
   for (const [el, russian] of texts) el.innerHTML = t(russian);
+  for (const [el, russian] of altTexts) el.alt = t(russian);
   for (const update of languageListeners) update();
   for (const button of document.querySelectorAll("[data-lang]")) {
     button.setAttribute("aria-pressed", String(button.dataset.lang === code));
@@ -151,6 +178,7 @@ let retryAction = null; // что сделает «Попробовать ещё
 let pricing = null; // { enabled, price } с сервера; null — ещё не знаем
 let access = null; // оплачено ли у того, кто вошёл (ответ GET /me/app-access)
 let afterLogin = null; // "download" — после входа продолжить скачивание
+let loginMethod = "telegram"; // как входят — для аналитики: telegram, email или demo
 
 function openLogin() {
   // Ждём бота или вводят почту — продолжаем с того же места. Иначе — выбор способа
@@ -175,6 +203,7 @@ function showError(message, retry = startLogin) {
 
 async function startLogin() {
   const current = ++attempt;
+  loginMethod = "telegram";
   showStep("loading");
   try {
     const login = await api("POST", "/login/telegram");
@@ -213,6 +242,8 @@ pinForm?.addEventListener("submit", (event) => {
 // Вход готов: запоминаем ключ там же, где его ищет веб-версия приложения
 function finishLogin({ token, user }) {
   writeStorage(SESSION_KEY, JSON.stringify({ token, user }));
+  // Регистрация по почте — всегда новый аккаунт; вход через Telegram — новый или нет, не знаем
+  track(loginMethod === "email" ? "sign_up" : "login", { method: loginMethod });
   showSignedIn();
   document.getElementById("login-name").textContent = user.name; // textContent: имя из Telegram — не HTML
   loadAccess();
@@ -249,6 +280,7 @@ if (dialog) {
   });
   document.getElementById("login-retry").addEventListener("click", () => retryAction());
   document.getElementById("login-demo").addEventListener("click", async () => {
+    loginMethod = "demo";
     try {
       finishLogin(await api("POST", "/login", { phone: "+77010000001", password: "demo2026" }));
     } catch (e) {
@@ -348,6 +380,7 @@ if (emailForm) {
       return;
     }
     whileBusy(event.submitter || codeForm.querySelector("[type=submit]"), async () => {
+      loginMethod = "email";
       try {
         finishLogin(await api("POST", "/register/email/confirm", { email: registration.email, code }));
       } catch (e) {
@@ -373,9 +406,10 @@ if (emailForm) {
 // Оплата привязана к аккаунту, поэтому сначала нужно войти. На сервере не задан номер
 // (KASPI_PHONE, на своём компьютере) — оплата выключена и APK скачивается сразу.
 
-// 490 → «490 ₸», 1500 → «1 500 ₸» — как format_tenge на сервере
+// 490 → «490 ₸», 1500 → «1 500 ₸» — как format_tenge на сервере. Пробелы неразрывные (\u00a0):
+// сумма не разорвётся на две строки
 function formatTenge(amount) {
-  return `${String(amount).replace(/\B(?=(\d{3})+(?!\d))/g, " ")} ₸`;
+  return `${String(amount).replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0")}\u00a0₸`;
 }
 
 // «2026-12-31» → «31.12.2026»
@@ -388,21 +422,17 @@ function formatPhone(phone) {
   return phone.replace(/^\+7(\d{3})(\d{3})(\d{2})(\d{2})$/, "+7 $1 $2 $3 $4");
 }
 
-// Цена у кнопки «Скачать APK» — её видно и без входа
+// Цена с сервера (APP_PRICE): на странице она уже написана текстом, а здесь — на случай,
+// если цену поменяли на сервере. Узнаём её без входа
 async function loadPricing() {
   try {
     pricing = await api("GET", "/pricing");
   } catch {
     return; // сервер ещё просыпается или нет сети — цену узнаем, когда нажмут «Скачать»
   }
-  showPricing();
-}
-
-function showPricing() {
-  const line = document.getElementById("apk-price");
-  if (!line || !pricing) return;
-  line.textContent = t("{price} в месяц · оплата переводом на Kaspi", { price: formatTenge(pricing.price) });
-  line.hidden = !pricing.enabled;
+  for (const element of document.querySelectorAll("[data-price]")) {
+    element.textContent = formatTenge(pricing.price);
+  }
 }
 
 // Под кнопкой: «Оплачено до …» и «Продлить на месяц» — у тех, кто вошёл
@@ -421,8 +451,7 @@ function showAccessStatus() {
   const status = document.getElementById("access-status");
   if (!status || !access) return;
   let text = "";
-  if (access.enabled && access.free) text = t("Для вас приложение бесплатно");
-  else if (access.enabled && access.paid_until && access.waiting) {
+  if (access.enabled && access.paid_until && access.waiting) {
     text = t("Оплачено до {date} · команда проверяет перевод", { date: formatDate(access.paid_until) });
   } else if (access.enabled && access.paid_until) {
     text = t("Оплачено до {date}", { date: formatDate(access.paid_until) });
@@ -430,7 +459,7 @@ function showAccessStatus() {
   status.textContent = text;
   status.hidden = !text;
   // Продлить можно заранее: новый месяц начнётся, когда кончится оплаченный
-  document.getElementById("renew").hidden = !(access.enabled && !access.free && access.paid_until && !access.waiting);
+  document.getElementById("renew").hidden = !(access.enabled && access.paid_until && !access.waiting);
 }
 
 // «Скачать APK»: можно скачивать — скачиваем, иначе показываем, как оплатить.
@@ -438,7 +467,7 @@ function showAccessStatus() {
 async function startDownload(renew = false) {
   if (pricing && !pricing.enabled) {
     if (dialog.open) dialog.close();
-    location.href = APK_URL; // приложение бесплатное
+    downloadApk(); // приложение бесплатное
     return;
   }
   const session = getSession();
@@ -467,14 +496,21 @@ async function startDownload(renew = false) {
   showAccessStatus();
   if (access.can_download && !renew) {
     dialog.close();
-    location.href = APK_URL;
+    downloadApk();
     return;
   }
   showPayment();
 }
 
+// Скачать APK с GitHub (ссылка на последний выпуск)
+function downloadApk() {
+  track("download_apk");
+  location.href = APK_URL;
+}
+
 // Шаг «Переведите … по номеру …»
 function showPayment() {
+  track("begin_checkout", { currency: "KZT", value: access.price });
   const price = formatTenge(access.price);
   document.getElementById("pay-text").textContent = access.paid_until
     ? t("Продлите приложение ещё на месяц: переведите {price} по номеру телефона — в Kaspi или любом банке:", { price })
@@ -515,17 +551,52 @@ if (document.getElementById("pay-sent")) {
         return;
       }
       showAccessStatus();
+      // Заказ для отчёта «Покупки» в Google Analytics: номер — аккаунт и срок оплаты
+      track("purchase", {
+        currency: "KZT",
+        value: access.price,
+        transaction_id: `${getSession()?.user.id}-${access.paid_until}`,
+        items: [{ item_name: "SubShare для Android, 1 месяц", price: access.price, quantity: 1 }],
+      });
       const date = formatDate(access.paid_until);
       document.getElementById("paid-text").textContent = t("Оплачено до {date}. Скачивание началось — если нет, нажмите кнопку ниже.", { date });
       showStep("paid");
-      location.href = APK_URL;
+      downloadApk();
     })
   );
 
-  languageListeners.push(showPricing, showAccessStatus);
+  languageListeners.push(showAccessStatus);
   loadPricing();
   loadAccess();
 }
+
+// ---------- Отзыв ----------
+// Оценка 1–5 и текст → POST /feedback. Вход не нужен; если человек вошёл, отзыв подписан его именем.
+// Команде о новом отзыве пишет бот, а все отзывы видны на странице статистики.
+
+const feedbackForm = document.getElementById("feedback-form");
+feedbackForm?.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const form = new FormData(feedbackForm);
+  const stars = Number(form.get("stars"));
+  if (!stars) {
+    showFormError("feedback-error", t("Поставьте оценку от 1 до 5"));
+    return;
+  }
+  showFormError("feedback-error", null);
+  whileBusy(event.submitter || feedbackForm.querySelector("[type=submit]"), async () => {
+    const body = { stars, text: form.get("text").trim(), contact: form.get("contact").trim(), source: "site" };
+    try {
+      await api("POST", "/feedback", body, getSession()?.token);
+    } catch (e) {
+      showFormError("feedback-error", e.message);
+      return;
+    }
+    track("feedback_sent", { stars });
+    feedbackForm.hidden = true;
+    document.getElementById("feedback-done").hidden = false;
+  });
+});
 
 setLanguage(language);
 showSignedIn();

@@ -1,0 +1,5 @@
+# Поисковикам можно всё, кроме страницы статистики команды
+User-agent: *
+Disallow: /admin.html
+
+Sitemap: https://subshare-kz.onrender.com/sitemap.xml

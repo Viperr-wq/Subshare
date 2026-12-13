@@ -1,6 +1,7 @@
 <!doctype html>
 <!--
-  Статистика для команды SubShare: сколько аккаунтов и кто они, оплаты приложения для Android.
+  Статистика для команды SubShare: сколько аккаунтов и кто они, оплаты приложения для Android,
+  жалобы и отзывы.
   Ссылки на эту страницу на сайте нет. Данные видят только номера из ADMIN_PHONES (DEPLOY.md).
 -->
 <html lang="ru">
@@ -93,6 +94,31 @@
           </table>
         </div>
         <p class="admin-note" id="reports-empty" hidden>Жалоб пока нет.</p>
+
+        <h2>Отзывы</h2>
+        <p class="admin-note">
+          Отзывы с сайта (форма «Расскажите, что улучшить») и из приложения (Профиль → «Оставить отзыв»).
+          Гость сайта мог оставить контакт — ему можно ответить. О каждом новом отзыве команде пишет бот.
+        </p>
+        <div class="stat-cards">
+          <div class="stat"><b id="feedback-count">0</b><span>отзывов</span></div>
+          <div class="stat"><b id="feedback-average">—</b><span>средняя оценка из 5</span></div>
+        </div>
+        <div class="table-wrap spaced">
+          <table>
+            <thead>
+              <tr>
+                <th>Когда</th>
+                <th>Оценка</th>
+                <th>Отзыв</th>
+                <th>Кто</th>
+                <th>Где</th>
+              </tr>
+            </thead>
+            <tbody id="feedback"></tbody>
+          </table>
+        </div>
+        <p class="admin-note" id="feedback-empty" hidden>Отзывов пока нет.</p>
 
         <h2>Аккаунты</h2>
         <div class="table-wrap">

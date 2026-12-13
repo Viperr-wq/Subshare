@@ -67,6 +67,24 @@ services:
       - type: redirect
         source: /terms
         destination: /app/terms
+    # Заголовки безопасности для всех страниц: только HTTPS, сайт нельзя встроить в чужую страницу,
+    # браузер не угадывает тип файлов и не даёт сайту камеру, микрофон и геолокацию
+    headers:
+      - path: /*
+        name: Strict-Transport-Security
+        value: max-age=31536000
+      - path: /*
+        name: X-Frame-Options
+        value: SAMEORIGIN
+      - path: /*
+        name: X-Content-Type-Options
+        value: nosniff
+      - path: /*
+        name: Referrer-Policy
+        value: strict-origin-when-cross-origin
+      - path: /*
+        name: Permissions-Policy
+        value: camera=(), microphone=(), geolocation=()
     envVars:
       - key: EXPO_PUBLIC_API_URL
         value: https://subshare-kz-api.onrender.com # если Render выдал API другой адрес — поменяйте здесь и в site/script.js

@@ -1,25 +1,65 @@
 <!doctype html>
 <!--
-  Сайт SubShare: описание, скачивание приложения и создание аккаунта.
+  Сайт SubShare: что это, как купить приложение для Android, вход, отзыв и вопросы.
   Тексты здесь — по-русски. Элемент с атрибутом data-t переводится: его русский текст —
-  ключ в translations.js. Поменяли русский текст — поменяйте ключ и переводы там же.
+  ключ в translations.js (у картинок с data-t-alt — текст alt). Поменяли русский текст —
+  поменяйте ключ и переводы там же. Правила дизайна — в brand.html.
 -->
 <html lang="ru">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title data-t>SubShare — делите подписки с друзьями</title>
+    <title data-t>SubShare — найдите, с кем разделить подписку</title>
     <meta
       name="description"
-      content="SubShare считает доли в семейных и групповых подписках, выставляет счета и напоминает об оплате в Telegram."
+      content="SubShare помогает найти людей для семейной подписки: анкеты, рейтинг и личный чат. Сервис считает доли, выставляет счета и напоминает об оплате. Веб-версия бесплатна, Android — 490 ₸ в месяц."
     />
-    <meta name="theme-color" content="#101727" />
+    <link rel="canonical" href="https://subshare-kz.onrender.com/" />
+    <meta name="theme-color" content="#111111" />
     <link rel="icon" href="favicon.png" />
+    <link rel="apple-touch-icon" href="apple-touch-icon.png" />
+
+    <!-- Как выглядит ссылка на сайт в Telegram, WhatsApp и соцсетях -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="SubShare" />
+    <meta property="og:url" content="https://subshare-kz.onrender.com/" />
+    <meta property="og:title" content="SubShare — найдите, с кем разделить подписку" />
+    <meta
+      property="og:description"
+      content="Анкеты, рейтинг и личный чат, чтобы собрать группу. Доли, счета и напоминания — сами. Веб — 0 ₸, Android — 490 ₸ в месяц."
+    />
+    <meta property="og:image" content="https://subshare-kz.onrender.com/og.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:locale" content="ru_RU" />
+    <meta property="og:locale:alternate" content="kk_KZ" />
+    <meta property="og:locale:alternate" content="en_US" />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <!-- Для поисковиков: что это за приложение и сколько стоит -->
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "SubShare",
+        "url": "https://subshare-kz.onrender.com/",
+        "description": "Сервис, который помогает найти людей для совместной подписки, считает доли, выставляет счета и напоминает об оплате.",
+        "applicationCategory": "FinanceApplication",
+        "operatingSystem": "Android, Web",
+        "inLanguage": ["ru", "kk", "en"],
+        "image": "https://subshare-kz.onrender.com/og.png",
+        "offers": [
+          { "@type": "Offer", "name": "Веб-версия", "price": "0", "priceCurrency": "KZT", "eligibleRegion": "KZ" },
+          { "@type": "Offer", "name": "Приложение для Android, 1 месяц", "price": "490", "priceCurrency": "KZT", "eligibleRegion": "KZ" }
+        ]
+      }
+    </script>
+
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
       rel="stylesheet"
-      href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600&family=Unbounded:wght@600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Onest:wght@400;500;600;700&family=Unbounded:wght@600;700&display=swap"
     />
     <link rel="stylesheet" href="style.css" />
   </head>
@@ -27,10 +67,11 @@
   <body>
     <header class="header">
       <div class="container header-row">
-        <a class="brand" href="#top"><span class="logo" aria-hidden="true">S</span>SubShare</a>
+        <a class="brand" href="#top" aria-label="SubShare"><span class="logo" aria-hidden="true">S</span>SubShare</a>
         <nav class="nav">
           <a href="#how" data-t>Как это работает</a>
-          <a href="#download" data-t>Скачать</a>
+          <a href="#price" data-t>Цена</a>
+          <a href="#feedback" data-t>Отзывы</a>
           <a href="#faq" data-t>Вопросы</a>
         </nav>
         <div class="langs" role="group" aria-label="Язык / Тіл / Language">
@@ -39,7 +80,7 @@
           <button type="button" data-lang="en">Eng</button>
         </div>
         <!-- data-login: без входа открывает окно входа, после входа — веб-версию приложения -->
-        <button type="button" class="btn btn-small" data-login>
+        <button type="button" class="btn btn-small btn-outline" data-login>
           <span class="when-out" data-t>Войти</span>
           <span class="when-in" data-t>Открыть SubShare</span>
         </button>
@@ -47,212 +88,340 @@
     </header>
 
     <main>
+      <!-- Первый экран: что это и как купить — за 5 секунд -->
       <section class="hero" id="top">
         <div class="container hero-grid">
           <div>
-            <p class="badge" data-t>Android и браузер · Рус, Қаз, Eng</p>
-            <h1 data-t>Делите подписки, а не нервы</h1>
+            <p class="eyebrow" data-t>Совместные подписки · Казахстан</p>
+            <h1 data-t>Найдите, с&nbsp;кем разделить подписку</h1>
             <p class="lead" data-t>
-              SubShare считает доли в семейных тарифах Netflix, Spotify, YouTube и других подписок,
-              каждый месяц выставляет счета и сам напоминает друзьям об оплате в Telegram.
+              В SubShare люди ищут попутчиков в семейные тарифы: размещают анкету, договариваются в чате
+              и вступают в группу. Дальше сервис сам считает долю каждого, выставляет счета и напоминает об оплате.
             </p>
-            <div class="actions">
-              <button type="button" class="btn btn-primary" data-login>
-                <span class="when-out" data-t>Создать аккаунт</span>
-                <span class="when-in" data-t>Открыть SubShare</span>
-              </button>
-              <a class="btn btn-outline" href="#download" data-t>Скачать приложение</a>
+            <div class="buy">
+              <div class="buy-option">
+                <button type="button" class="btn btn-primary" data-download data-t>Скачать для Android</button>
+                <p><b data-price>490 ₸</b> <span data-t>в месяц · перевод на Kaspi</span></p>
+              </div>
+              <div class="buy-option">
+                <a class="btn btn-outline" data-app="" href="/app/" data-t>Открыть в браузере</a>
+                <p><b>0 ₸</b> <span data-t>веб-версия для iPhone и компьютера</span></p>
+              </div>
             </div>
-            <p class="note" data-t>Регистрация за минуту — через Telegram или по почте</p>
+            <p class="note" data-t>Вход через Telegram или по почте — за минуту</p>
           </div>
 
-          <!-- Картинка «телефон с приложением», нарисованная на HTML и CSS -->
-          <div class="phone" aria-hidden="true">
-            <div class="screen">
-              <div class="card">
-                <div class="card-head">
-                  <span class="service">N</span>
-                  <div>
-                    <b data-t>Netflix вскладчину</b>
-                    <small data-t>6 000 ₸ в месяц · 4 человека</small>
-                  </div>
-                </div>
-                <div class="share">
-                  <small data-t>Доля каждого</small>
-                  <b>1 500 ₸</b>
-                </div>
-              </div>
-              <ul class="members">
-                <li>
-                  <span class="avatar" style="background: #9d70fc">А</span>
-                  <span data-t>Айгерим</span>
-                  <em class="tag tag-paid" data-t>Оплачено</em>
-                </li>
-                <li>
-                  <span class="avatar" style="background: #499dfc">Д</span>
-                  <span data-t>Данияр</span>
-                  <em class="tag tag-sent" data-t>Ждёт подтверждения</em>
-                </li>
-                <li>
-                  <span class="avatar" style="background: #35dab9">М</span>
-                  <span data-t>Мадина</span>
-                  <em class="tag tag-wait" data-t>Ждём оплату</em>
-                </li>
-              </ul>
-              <div class="push">
-                <b>SubShare</b>
-                <span data-t>Мадина, напоминаем: 1 500 ₸ за Netflix до 5 числа</span>
-              </div>
+          <figure class="hero-phone">
+            <div class="phone">
+              <img
+                src="img/home.webp"
+                width="600"
+                height="1299"
+                alt="Экран «Подписки» в приложении SubShare: сколько стоят подписки, экономия и группы"
+                data-t-alt
+              />
             </div>
-          </div>
+            <figcaption data-t>Настоящий экран SubShare: сколько вы платите и сколько экономите вместе</figcaption>
+          </figure>
+        </div>
+      </section>
+
+      <!-- Чёрная полоса: места в подписке -->
+      <section class="band">
+        <div class="container band-grid">
+          <h2 data-t>Тариф на четверых стоит 6&nbsp;000&nbsp;₸. Вчетвером — по 1&nbsp;500&nbsp;₸ с каждого.</h2>
+          <ul class="seats">
+            <li class="seat"><span class="seat-dot"></span><span data-t>Вы</span></li>
+            <li class="seat"><span class="seat-dot"></span><span>Данияр</span></li>
+            <li class="seat"><span class="seat-dot"></span><span>Мадина</span></li>
+            <li class="seat seat-free"><span class="seat-dot"></span><span data-t>Свободно</span></li>
+          </ul>
+          <p data-t>
+            Свободное место видно во вкладке «Поиск». Тот, кто ищет группу, пишет вам в чат, вы отправляете
+            приглашение — и место занято.
+          </p>
         </div>
       </section>
 
       <section class="section" id="how">
         <div class="container">
           <h2 data-t>Как это работает</h2>
-          <ol class="steps">
-            <li>
-              <span class="step-num">1</span>
-              <h3 data-t>Создайте группу</h3>
-              <p data-t>Выберите подписку, укажите цену и день оплаты — SubShare сразу посчитает долю каждого.</p>
-            </li>
-            <li>
-              <span class="step-num">2</span>
-              <h3 data-t>Добавьте друзей</h3>
-              <p data-t>По номеру телефона. Когда друг войдёт в SubShare с этим номером, группа уже будет у него.</p>
-            </li>
-            <li>
-              <span class="step-num">3</span>
-              <h3 data-t>Получайте доли</h3>
+          <ol class="tour">
+            <li class="tour-step">
+              <div class="phone">
+                <img
+                  src="img/search.webp"
+                  width="600"
+                  height="1299"
+                  loading="lazy"
+                  alt="Экран «Поиск»: анкеты людей, которые ищут группу или участников"
+                  data-t-alt
+                />
+              </div>
+              <span class="tour-num">01</span>
+              <h3 data-t>Найдите людей</h3>
               <p data-t>
-                Друзья переводят долю вам напрямую — через Kaspi или любой банк — и отмечают перевод,
-                а вы подтверждаете. Счета и напоминания SubShare присылает сам.
+                Разместите анкету «Есть группа — ищу участников» или «Ищу группу». Рядом с именем автора — его
+                рейтинг от других участников.
+              </p>
+            </li>
+            <li class="tour-step">
+              <div class="phone">
+                <img
+                  src="img/chat.webp"
+                  width="600"
+                  height="1299"
+                  loading="lazy"
+                  alt="Личный чат: владелец группы отправляет приглашение"
+                  data-t-alt
+                />
+              </div>
+              <span class="tour-num">02</span>
+              <h3 data-t>Договоритесь в чате</h3>
+              <p data-t>
+                Напишите автору анкеты. Подходит — владелец группы отправит приглашение прямо в чат, и вы
+                вступите одним нажатием.
+              </p>
+            </li>
+            <li class="tour-step">
+              <div class="phone">
+                <img
+                  src="img/payments.webp"
+                  width="600"
+                  height="1299"
+                  loading="lazy"
+                  alt="Экран «Платежи»: сколько и кому перевести, кнопка «Отметить перевод»"
+                  data-t-alt
+                />
+              </div>
+              <span class="tour-num">03</span>
+              <h3 data-t>Платите свою долю</h3>
+              <p data-t>
+                Долю вы переводите владельцу группы напрямую — в Kaspi или любом банке — и отмечаете перевод.
+                Каждый месяц SubShare сам выставит счёт и напомнит о сроке.
               </p>
             </li>
           </ol>
         </div>
       </section>
 
-      <section class="section section-alt">
-        <div class="container">
-          <h2 data-t>Почему SubShare</h2>
-          <div class="features">
-            <article class="feature">
-              <span class="icon" style="background: rgba(53, 218, 185, 0.18); color: #0e8a72">
-                <svg viewBox="0 0 24 24"><path d="M11 3.05A9 9 0 1 0 20.95 13H11z" /><path d="M13 1.05V11h9.95A10 10 0 0 0 13 1.05z" /></svg>
-              </span>
-              <h3 data-t>Честный расчёт</h3>
-              <p data-t>Цена делится поровну в целых тенге, а если не делится ровно — лишние тенге раздаются по одному.</p>
-            </article>
-            <article class="feature">
-              <span class="icon" style="background: rgba(73, 157, 252, 0.18); color: #2a6fd0">
-                <svg viewBox="0 0 24 24"><path d="M4 12.5l5 5L20 6.5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
-              </span>
-              <h3 data-t>Видно, кто оплатил</h3>
-              <p data-t>У каждого участника — свой статус оплаты. Не нужно листать переписку и выписки.</p>
-            </article>
-            <article class="feature">
-              <span class="icon" style="background: rgba(157, 112, 252, 0.18); color: #7a4fe0">
-                <svg viewBox="0 0 24 24"><path d="M12 22a2.5 2.5 0 0 0 2.45-2h-4.9A2.5 2.5 0 0 0 12 22zm7-6v-5a7 7 0 0 0-5.5-6.84V3.5a1.5 1.5 0 0 0-3 0v.66A7 7 0 0 0 5 11v5l-2 2v1h18v-1z" /></svg>
-              </span>
-              <h3 data-t>Напоминания в Telegram</h3>
-              <p data-t>Бот напомнит о сроке оплаты — больше не нужно неловко писать друзьям самому.</p>
-            </article>
-            <article class="feature">
-              <span class="icon icon-text" style="background: rgba(255, 200, 87, 0.25); color: #9a6a00">₸</span>
-              <h3 data-t>Без комиссий</h3>
-              <p data-t>Деньги не проходят через SubShare: друзья переводят их вам напрямую. Данных карт мы не получаем.</p>
-            </article>
+      <section class="section section-grey">
+        <div class="container more-grid">
+          <div>
+            <h2 data-t>Когда группа собрана</h2>
+            <ul class="spec">
+              <li>
+                <svg class="icon" aria-hidden="true"><use href="icons.svg#calendar" /></svg>
+                <div>
+                  <h3 data-t>Счета каждый месяц</h3>
+                  <p data-t>В день оплаты каждому приходит счёт на его долю. Цена делится поровну в целых тенге.</p>
+                </div>
+              </li>
+              <li>
+                <svg class="icon" aria-hidden="true"><use href="icons.svg#bell" /></svg>
+                <div>
+                  <h3 data-t>Напоминания</h3>
+                  <p data-t>
+                    Бот напишет в Telegram или на почту за день до срока и после него. Самому напоминать друзьям
+                    не придётся.
+                  </p>
+                </div>
+              </li>
+              <li>
+                <svg class="icon" aria-hidden="true"><use href="icons.svg#check" /></svg>
+                <div>
+                  <h3 data-t>Видно, кто оплатил</h3>
+                  <p data-t>У каждого участника свой статус: «ждём оплату», «ждёт подтверждения», «оплачено».</p>
+                </div>
+              </li>
+              <li>
+                <svg class="icon" aria-hidden="true"><use href="icons.svg#star" /></svg>
+                <div>
+                  <h3 data-t>Рейтинг участников</h3>
+                  <p data-t>Участники ставят друг другу от 1 до 5 звёзд. Новичку проще выбрать надёжную группу.</p>
+                </div>
+              </li>
+              <li>
+                <svg class="icon" aria-hidden="true"><use href="icons.svg#link" /></svg>
+                <div>
+                  <h3 data-t>Приглашение по ссылке</h3>
+                  <p data-t>Отправьте ссылку в любой мессенджер — друг откроет её и сразу вступит в группу.</p>
+                </div>
+              </li>
+              <li>
+                <svg class="icon" aria-hidden="true"><use href="icons.svg#shield" /></svg>
+                <div>
+                  <h3 data-t>Жалоба и блокировка</h3>
+                  <p data-t>
+                    Если человек ведёт себя нечестно, заблокируйте его и отправьте жалобу — команда разберётся.
+                  </p>
+                </div>
+              </li>
+            </ul>
+          </div>
+          <div class="phone">
+            <img
+              src="img/group.webp"
+              width="600"
+              height="1299"
+              loading="lazy"
+              alt="Экран группы: цена, участники, доли и сколько уже собрано"
+              data-t-alt
+            />
           </div>
         </div>
       </section>
 
-      <section class="section" id="download">
+      <section class="section" id="price">
         <div class="container">
-          <h2 data-t>Скачайте SubShare</h2>
-          <div class="downloads">
-            <div class="download">
-              <h3 data-t>Android</h3>
-              <p data-t>Приложения пока нет в Google Play — скачайте установочный файл (APK) здесь.</p>
-              <!-- Цена и «оплачено до …» — с сервера (см. «Оплата приложения» в script.js) -->
-              <p class="price-line" id="apk-price" hidden></p>
-              <button type="button" class="btn btn-primary" data-download data-t>Скачать APK</button>
+          <h2 data-t>Цена</h2>
+          <p class="section-lead" data-t>
+            SubShare не берёт комиссию: за подписку участники платят владельцу группы напрямую. Платное у нас
+            только приложение для Android.
+          </p>
+          <div class="plans">
+            <article class="plan">
+              <svg class="icon" aria-hidden="true"><use href="icons.svg#browser" /></svg>
+              <h3 data-t>Веб-версия</h3>
+              <p class="plan-price">0 ₸</p>
+              <p data-t>
+                Веб-версия работает прямо в браузере — всё то же, что в приложении. На iPhone её можно добавить
+                на экран «Домой»: Safari → «Поделиться» → «На экран „Домой“».
+              </p>
+              <a class="btn btn-outline" data-app="" href="/app/" data-t>Открыть в браузере</a>
+            </article>
+
+            <!-- id="download": на этот блок ведут ссылки из сообщений бота о продлении -->
+            <article class="plan plan-dark" id="download">
+              <svg class="icon" aria-hidden="true"><use href="icons.svg#phone" /></svg>
+              <h3 data-t>Приложение для Android</h3>
+              <p class="plan-price"><span data-price>490 ₸</span> <small data-t>в месяц</small></p>
+              <ol class="pay-steps">
+                <li data-t>Нажмите «Скачать APK» и войдите в аккаунт</li>
+                <li data-t>Переведите 490 ₸ на Kaspi по номеру, который покажет сайт</li>
+                <li data-t>Нажмите «Я перевёл» — скачивание начнётся сразу</li>
+              </ol>
+              <button type="button" class="btn btn-light" data-download data-t>Скачать APK</button>
+              <!-- «Оплачено до …» и «Продлить» — для тех, кто вошёл (см. «Оплата приложения» в script.js) -->
               <p class="access-status" id="access-status" hidden></p>
               <button type="button" class="link link-light" id="renew" hidden data-t>Продлить на месяц</button>
-              <ol class="mini-steps">
-                <li data-t>Откройте скачанный файл SubShare.apk</li>
-                <li data-t>Если Android спросит — разрешите установку из браузера</li>
-                <li data-t>Войдите через Telegram</li>
-              </ol>
-            </div>
-            <div class="download">
-              <h3 data-t>iPhone и компьютер</h3>
-              <p data-t>
-                Веб-версия работает прямо в браузере — всё то же, что в приложении. На iPhone её
-                можно добавить на экран «Домой»: Safari → «Поделиться» → «На экран „Домой“».
+              <p class="plan-note" data-t>
+                Приложения пока нет в Google Play — это установочный файл (APK). Если Android спросит, разрешите
+                установку из браузера. Перевод команда проверяет в течение дня.
               </p>
-              <a class="btn btn-light" data-app="" href="/app/" data-t>Открыть веб-версию</a>
-            </div>
+            </article>
           </div>
         </div>
       </section>
 
-      <section class="section section-alt" id="faq">
+      <section class="section section-grey" id="feedback">
+        <div class="container feedback-grid">
+          <div>
+            <h2 data-t>Расскажите, что улучшить</h2>
+            <p data-t>Отзыв сразу приходит команде SubShare. Оставьте контакт, если хотите, чтобы мы ответили.</p>
+          </div>
+
+          <!-- Отзыв уходит на сервер (POST /feedback, см. «Отзыв» в script.js); вход не нужен -->
+          <form class="feedback-form" id="feedback-form" novalidate>
+            <fieldset class="stars-input">
+              <legend data-t>Ваша оценка</legend>
+              <!-- Звёзды в обратном порядке: так CSS закрашивает выбранную и все до неё -->
+              <div class="stars-row">
+                <input type="radio" name="stars" value="5" id="star-5" />
+                <label for="star-5"><svg aria-hidden="true"><use href="icons.svg#star" /></svg><span class="sr">5</span></label>
+                <input type="radio" name="stars" value="4" id="star-4" />
+                <label for="star-4"><svg aria-hidden="true"><use href="icons.svg#star" /></svg><span class="sr">4</span></label>
+                <input type="radio" name="stars" value="3" id="star-3" />
+                <label for="star-3"><svg aria-hidden="true"><use href="icons.svg#star" /></svg><span class="sr">3</span></label>
+                <input type="radio" name="stars" value="2" id="star-2" />
+                <label for="star-2"><svg aria-hidden="true"><use href="icons.svg#star" /></svg><span class="sr">2</span></label>
+                <input type="radio" name="stars" value="1" id="star-1" />
+                <label for="star-1"><svg aria-hidden="true"><use href="icons.svg#star" /></svg><span class="sr">1</span></label>
+              </div>
+            </fieldset>
+            <label class="field">
+              <span data-t>Что понравилось и что улучшить</span>
+              <textarea name="text" rows="4" maxlength="1000"></textarea>
+            </label>
+            <label class="field">
+              <span data-t>Контакт для ответа — по желанию</span>
+              <input name="contact" maxlength="100" autocomplete="email" />
+              <small data-t>Почта, телефон или Telegram</small>
+            </label>
+            <p class="form-error" id="feedback-error" hidden></p>
+            <button type="submit" class="btn btn-primary" data-t>Отправить отзыв</button>
+          </form>
+          <div class="feedback-done" id="feedback-done" hidden>
+            <h3 data-t>Спасибо за отзыв!</h3>
+            <p data-t>Команда SubShare уже получила его.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="section" id="faq">
         <div class="container narrow">
           <h2 data-t>Вопросы и ответы</h2>
-          <details>
-            <summary data-t>Сколько это стоит?</summary>
-            <p data-t>
-              Веб-версия — бесплатно. Приложение для Android — 490 ₸ в месяц: перед скачиванием переведите
-              их на Kaspi по номеру, который покажет сайт. Если аккаунт у вас был ещё до появления оплаты,
-              приложение для вас бесплатно. Рекламы и комиссий нет.
-            </p>
-          </details>
-          <details>
-            <summary data-t>Деньги проходят через SubShare?</summary>
-            <p data-t>
-              Нет. Участники переводят свою долю владельцу группы напрямую — через Kaspi или любой банк
-              по номеру телефона. В SubShare перевод только отмечается.
-            </p>
-          </details>
-          <details>
-            <summary data-t>Как зарегистрироваться?</summary>
-            <p data-t>
-              Через Telegram: он сам подтвердит ваш номер, пароль не нужен, а бот будет напоминать об оплате.
-              Или по почте: придёт письмо с кодом, а входить вы будете по почте и паролю.
-            </p>
-          </details>
-          <details>
-            <summary data-t>Друзьям тоже нужно регистрироваться?</summary>
-            <p data-t>
-              Добавить друга в группу можно по номеру сразу. Чтобы видеть свои счета и отмечать переводы,
-              он входит в SubShare с этим номером — и группа уже будет у него.
-            </p>
-          </details>
-          <details>
-            <summary data-t>Вы продаёте аккаунты Netflix или Spotify?</summary>
-            <p data-t>
-              Нет. SubShare не продаёт и не перепродаёт аккаунты сервисов — только помогает вести учёт
-              оплаты внутри вашей группы.
-            </p>
-          </details>
-          <details>
-            <summary data-t>Как удалить аккаунт?</summary>
-            <p data-t>В приложении: Профиль → «Удалить аккаунт». Данные удаляются сразу и навсегда.</p>
-          </details>
+          <div class="faq-list">
+            <details>
+              <summary data-t>Сколько это стоит?</summary>
+              <p data-t>
+                Веб-версия — бесплатно. Приложение для Android — 490 ₸ в месяц: перед скачиванием переведите
+                их на Kaspi по номеру, который покажет сайт. Рекламы и комиссий нет.
+              </p>
+            </details>
+            <details>
+              <summary data-t>Как найти людей в подписку?</summary>
+              <p data-t>
+                Во вкладке «Поиск» разместите анкету: «есть группа — ищу участников» или «ищу группу». Номер
+                телефона в анкете не показывается — его увидят, только когда человек вступит в вашу группу.
+              </p>
+            </details>
+            <details>
+              <summary data-t>Деньги проходят через SubShare?</summary>
+              <p data-t>
+                Нет. Участники переводят свою долю владельцу группы напрямую — через Kaspi или любой банк
+                по номеру телефона. В SubShare перевод только отмечается.
+              </p>
+            </details>
+            <details>
+              <summary data-t>Как зарегистрироваться?</summary>
+              <p data-t>
+                Через Telegram: он сам подтвердит ваш номер, пароль не нужен, а бот будет напоминать об оплате.
+                Или по почте: придёт письмо с кодом, а входить вы будете по почте и паролю.
+              </p>
+            </details>
+            <details>
+              <summary data-t>Друзьям тоже нужно регистрироваться?</summary>
+              <p data-t>
+                Добавить друга в группу можно по номеру сразу. Чтобы видеть свои счета и отмечать переводы,
+                он входит в SubShare с этим номером — и группа уже будет у него.
+              </p>
+            </details>
+            <details>
+              <summary data-t>Вы продаёте аккаунты Netflix или Spotify?</summary>
+              <p data-t>
+                Нет. SubShare не продаёт и не перепродаёт аккаунты сервисов — только помогает найти людей
+                и вести учёт оплаты внутри группы.
+              </p>
+            </details>
+            <details>
+              <summary data-t>Как удалить аккаунт?</summary>
+              <p data-t>В приложении: Профиль → «Удалить аккаунт». Данные удаляются сразу и навсегда.</p>
+            </details>
+          </div>
         </div>
       </section>
     </main>
 
     <footer class="footer">
       <div class="container footer-row">
-        <a class="brand" href="#top"><span class="logo" aria-hidden="true">S</span>SubShare</a>
+        <a class="brand" href="#top"><span class="logo logo-light" aria-hidden="true">S</span>SubShare</a>
         <p data-t>Учебный проект команды SubShare · Казахстан, 2026</p>
         <nav class="footer-links">
           <a data-app="privacy" href="/app/privacy" data-t>Политика конфиденциальности</a>
           <a data-app="terms" href="/app/terms" data-t>Условия использования</a>
-          <a href="https://github.com/Viperr-wq/Subshare/issues" target="_blank" rel="noopener" data-t>Поддержка</a>
+          <a href="brand.html" data-t>Брендбук</a>
+          <a href="#feedback" data-t>Написать нам</a>
         </nav>
       </div>
     </footer>
