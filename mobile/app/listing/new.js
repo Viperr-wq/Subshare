@@ -25,7 +25,7 @@ import { useLoad } from "../../lib/useLoad";
 
 const MAX_TEXT = 300; // длиннее текст анкеты сервер не примет (app/schemas.py)
 // Как у выбранного «чипа» подписки (components/ServicePicker.js)
-const LAVENDER_SOFT = "rgba(195, 206, 250, 0.3)";
+const SOFT_GREY = "rgba(17, 17, 17, 0.05)";
 
 // Виды анкет. Тексты переводятся при показе
 const KINDS = [
@@ -219,7 +219,7 @@ function KindCard({ item, selected, onPress }) {
       ]}
     >
       <View style={[styles.kindIcon, selected && styles.kindIconSelected]}>
-        <Ionicons name={item.icon} size={22} color={selected ? colors.white : colors.sapphire} />
+        <Ionicons name={item.icon} size={22} color={selected ? colors.white : colors.black} />
       </View>
       <View style={styles.optionText}>
         <Text style={[styles.optionTitle, selected && styles.optionTitleSelected]}>{t(item.title)}</Text>
@@ -228,7 +228,7 @@ function KindCard({ item, selected, onPress }) {
       <Ionicons
         name={selected ? "radio-button-on" : "radio-button-off"}
         size={22}
-        color={selected ? colors.sapphire : colors.lavender}
+        color={selected ? colors.black : colors.silver}
       />
     </Pressable>
   );
@@ -264,7 +264,7 @@ function GroupOption({ group, selected, onPress }) {
       <Ionicons
         name={selected ? "radio-button-on" : "radio-button-off"}
         size={22}
-        color={selected ? colors.sapphire : colors.lavender}
+        color={selected ? colors.black : colors.silver}
       />
     </Pressable>
   );
@@ -286,12 +286,12 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     backgroundColor: colors.white,
   },
-  optionHovered: { borderColor: colors.lavender },
-  optionSelected: { borderColor: colors.sapphire, backgroundColor: LAVENDER_SOFT },
+  optionHovered: { borderColor: colors.silver },
+  optionSelected: { borderColor: colors.black, backgroundColor: SOFT_GREY },
   optionPressed: { opacity: 0.8, transform: [{ scale: 0.99 }] },
   optionText: { flex: 1, gap: 3 },
   optionTitle: { fontFamily: fonts.semibold, fontSize: 15.5, color: colors.text },
-  optionTitleSelected: { color: colors.sapphire },
+  optionTitleSelected: { color: colors.black },
   optionHint: { fontFamily: fonts.regular, fontSize: 13.5, lineHeight: 19, color: colors.textMuted },
   kindIcon: {
     width: 42,
@@ -299,9 +299,9 @@ const styles = StyleSheet.create({
     borderRadius: 21,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: LAVENDER_SOFT,
+    backgroundColor: SOFT_GREY,
   },
-  kindIconSelected: { backgroundColor: colors.sapphire },
+  kindIconSelected: { backgroundColor: colors.black },
 
   noGroups: { gap: 12, padding: 14, borderRadius: radius.m, backgroundColor: colors.white },
   noGroupsText: { fontFamily: fonts.regular, fontSize: 14.5, lineHeight: 20, color: colors.text },

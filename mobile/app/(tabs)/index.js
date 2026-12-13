@@ -1,7 +1,6 @@
 // Вкладка «Подписки» — главный экран: сколько стоят подписки, сколько человек
 // экономит вскладчину и список его групп со статусом оплаты.
 import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
@@ -145,19 +144,11 @@ function urgentDebt(debts) {
   return debts.find((d) => d.is_overdue) || debts[0];
 }
 
-// Карточка-итог с градиентом: сколько стоят все подписки, экономия и долги
+// Чёрная карточка-итог: сколько стоят все подписки, экономия и долги
 function SummaryCard({ monthlyCost, savings, toPay }) {
   return (
     <View style={styles.summaryShadow}>
-      <LinearGradient
-        colors={[colors.sapphire, colors.violet]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={styles.summary}
-      >
-        {/* Полупрозрачные круги — просто украшение фона */}
-        <View style={[styles.circle, styles.circleTop]} />
-        <View style={[styles.circle, styles.circleBottom]} />
+      <View style={[styles.summary, { backgroundColor: colors.black }]}>
 
         <Text style={styles.summaryLabel}>{t("Подписки обходятся вам в")}</Text>
         <Text style={styles.summaryAmount}>
@@ -167,7 +158,7 @@ function SummaryCard({ monthlyCost, savings, toPay }) {
 
         <View style={styles.pills}>
           <View style={[styles.pill, styles.savingsPill]}>
-            <Ionicons name="sparkles" size={15} color={colors.midnight} />
+            <Ionicons name="pricetag" size={15} color={colors.black} />
             <Text style={styles.pillText}>
               {t("Экономия")} <Text style={styles.pillAmount}>{formatMoney(savings)}</Text>
               {perMonth()}
@@ -179,15 +170,15 @@ function SummaryCard({ monthlyCost, savings, toPay }) {
               onPress={() => router.push("/payments")}
               style={({ pressed }) => [styles.pill, styles.toPayPill, pressed && styles.pressed]}
             >
-              <Ionicons name="wallet" size={15} color={colors.sapphire} />
+              <Ionicons name="wallet" size={15} color={colors.black} />
               <Text style={styles.pillText}>
                 {t("К оплате")} <Text style={styles.pillAmount}>{formatMoney(toPay)}</Text>
               </Text>
-              <Ionicons name="chevron-forward" size={15} color={colors.sapphire} />
+              <Ionicons name="chevron-forward" size={15} color={colors.black} />
             </Pressable>
           ) : null}
         </View>
-      </LinearGradient>
+      </View>
     </View>
   );
 }
@@ -202,7 +193,7 @@ function DebtBanner({ debts, toPay }) {
       style={[styles.debtBanner, debt.is_overdue && styles.debtBannerOverdue]}
     >
       <View style={styles.debtIcon}>
-        <Ionicons name="wallet" size={22} color={colors.sapphire} />
+        <Ionicons name="wallet" size={22} color={colors.black} />
       </View>
       <View style={styles.debtInfo}>
         <Text style={styles.debtLabel}>
@@ -335,27 +326,12 @@ const styles = StyleSheet.create({
   // всё за своими краями (overflow: "hidden" — чтобы круги не вылезали)
   summaryShadow: {
     borderRadius: radius.l,
-    boxShadow: "0px 14px 30px rgba(57, 89, 191, 0.3)",
+    boxShadow: "0px 14px 30px rgba(17, 17, 17, 0.18)",
   },
   summary: { borderRadius: radius.l, padding: 20, overflow: "hidden" },
-  circle: { position: "absolute", borderRadius: radius.round },
-  circleTop: {
-    width: 180,
-    height: 180,
-    top: -80,
-    right: -50,
-    backgroundColor: "rgba(255, 255, 255, 0.1)",
-  },
-  circleBottom: {
-    width: 110,
-    height: 110,
-    bottom: -50,
-    right: 40,
-    backgroundColor: "rgba(53, 218, 185, 0.2)",
-  },
-  summaryLabel: { fontFamily: fonts.medium, fontSize: 14.5, color: colors.lavender },
+  summaryLabel: { fontFamily: fonts.medium, fontSize: 14.5, color: colors.silver },
   summaryAmount: { fontFamily: fonts.heading, fontSize: 32, color: colors.white, marginTop: 6 },
-  summaryPer: { fontFamily: fonts.medium, fontSize: 15, color: colors.lavender },
+  summaryPer: { fontFamily: fonts.medium, fontSize: 15, color: colors.silver },
   pills: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 18 },
   pill: {
     flexDirection: "row",
@@ -365,9 +341,9 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     borderRadius: radius.round,
   },
-  savingsPill: { backgroundColor: colors.mint },
+  savingsPill: { backgroundColor: colors.white },
   toPayPill: { backgroundColor: colors.white },
-  pillText: { fontFamily: fonts.medium, fontSize: 13.5, color: colors.midnight },
+  pillText: { fontFamily: fonts.medium, fontSize: 13.5, color: colors.black },
   pillAmount: { fontFamily: fonts.bold },
 
   // Плашка долга (когда групп нет). Красная рамка у просроченного — как на «Платежах»
@@ -379,7 +355,7 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(57, 89, 191, 0.1)",
+    backgroundColor: "rgba(17, 17, 17, 0.06)",
   },
   debtInfo: { flex: 1, gap: 2 },
   debtLabel: { fontFamily: fonts.medium, fontSize: 13.5, color: colors.textMuted },

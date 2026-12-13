@@ -10,8 +10,8 @@ import { OTHER_SERVICE, SERVICES } from "../lib/services";
 import { colors, fonts, radius } from "../lib/theme";
 
 const ALL_SERVICES = [...SERVICES, OTHER_SERVICE];
-// Лаванда из theme.js (#C3CEFA) с прозрачностью 30%: на светлом фоне экрана — нежно-голубой
-const LAVENDER_SOFT = "rgba(195, 206, 250, 0.3)";
+// Чёрный с прозрачностью 5%: на светлом фоне экрана — светло-серый
+const SOFT_GREY = "rgba(17, 17, 17, 0.05)";
 
 // selected — название выбранного сервиса; onSelect получает сервис из lib/services.js
 export function ServicePicker({ selected, onSelect }) {
@@ -67,9 +67,9 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     backgroundColor: colors.white,
   },
-  chipHovered: { borderColor: colors.lavender },
-  chipSelected: { borderColor: colors.sapphire, backgroundColor: LAVENDER_SOFT },
+  chipHovered: { borderColor: colors.silver },
+  chipSelected: { borderColor: colors.black, backgroundColor: SOFT_GREY },
   chipPressed: { opacity: 0.8, transform: [{ scale: 0.98 }] },
   chipText: { flexShrink: 1, fontFamily: fonts.medium, fontSize: 14.5, color: colors.text },
-  chipTextSelected: { fontFamily: fonts.semibold, color: colors.sapphire },
+  chipTextSelected: { fontFamily: fonts.semibold, color: colors.black },
 });

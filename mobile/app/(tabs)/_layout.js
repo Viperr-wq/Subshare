@@ -19,8 +19,8 @@ export default function TabsLayout() {
     <Tabs
       screenOptions={{
         headerShown: false,
-        tabBarActiveTintColor: colors.sapphire,
-        tabBarInactiveTintColor: "#8A92AD",
+        tabBarActiveTintColor: colors.black,
+        tabBarInactiveTintColor: "#8C8C8C",
         tabBarLabelStyle: { fontFamily: fonts.medium, fontSize: 12 },
         // Стандартной высоты панели шрифту Onest не хватает — подписи обрезались снизу.
         // insets.bottom — место под полоску «домой» внизу экрана у новых телефонов.
@@ -59,7 +59,7 @@ export default function TabsLayout() {
           title: t("Чаты"),
           tabBarIcon: ({ color, size }) => <Ionicons name="chatbubbles" color={color} size={size} />,
           tabBarBadge: unread > 0 ? (unread > 99 ? "99+" : unread) : undefined,
-          tabBarBadgeStyle: { backgroundColor: colors.sapphire, fontFamily: fonts.bold, fontSize: 11 },
+          tabBarBadgeStyle: { backgroundColor: colors.black, fontFamily: fonts.bold, fontSize: 11 },
         }}
       />
       <Tabs.Screen

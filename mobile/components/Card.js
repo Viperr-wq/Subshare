@@ -28,6 +28,6 @@ const styles = StyleSheet.create({
     padding: 16,
     ...shadow,
   },
-  hovered: { boxShadow: "0px 10px 24px rgba(16, 23, 39, 0.12)" },
+  hovered: { boxShadow: "0px 10px 24px rgba(17, 17, 17, 0.12)" },
   pressed: { transform: [{ scale: 0.985 }], opacity: 0.95 },
 });

@@ -28,7 +28,7 @@ function RoundButton({ icon, onPress, disabled }) {
       disabled={disabled}
       style={({ pressed }) => [styles.button, pressed && styles.pressed, disabled && styles.disabled]}
     >
-      <Ionicons name={icon} size={22} color={colors.sapphire} />
+      <Ionicons name={icon} size={22} color={colors.black} />
     </Pressable>
   );
 }
@@ -50,7 +50,7 @@ const styles = StyleSheet.create({
     width: 40,
     height: 40,
     borderRadius: radius.s,
-    backgroundColor: "#E1E7FB",
+    backgroundColor: "#ECECEC",
     alignItems: "center",
     justifyContent: "center",
   },

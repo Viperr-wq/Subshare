@@ -29,24 +29,9 @@ const DEMO_PASSWORD = "demo2026";
 
 // Тексты переводятся при показе (t), поэтому здесь они просто по-русски
 const FEATURES = [
-  {
-    icon: "pie-chart",
-    color: colors.mint,
-    background: "rgba(53, 218, 185, 0.16)",
-    text: "Делит цену подписки на всех",
-  },
-  {
-    icon: "checkmark-done",
-    color: colors.blue,
-    background: "rgba(73, 157, 252, 0.16)",
-    text: "Показывает, чьи доли уже оплачены",
-  },
-  {
-    icon: "notifications",
-    color: colors.violet,
-    background: "rgba(157, 112, 252, 0.18)",
-    text: "Сам выставляет счета и напоминает в Telegram",
-  },
+  { icon: "people", text: "Помогает найти людей в семейную подписку" },
+  { icon: "pie-chart", text: "Делит цену подписки на всех" },
+  { icon: "notifications", text: "Сам выставляет счета и напоминает в Telegram" },
 ];
 
 export default function WelcomeScreen() {
@@ -113,9 +98,6 @@ export default function WelcomeScreen() {
 
       {/* Декоративные «свечения». Сами круги спрятаны за краем экрана, а на экран
           падает только их большая размытая тень (boxShadow) — мягкий отсвет без резкой границы. */}
-      <View style={[styles.glow, styles.glowViolet]} />
-      <View style={[styles.glow, styles.glowBlue]} />
-      <View style={[styles.glow, styles.glowMint]} />
 
       <SafeAreaView style={styles.flex} edges={["top"]}>
         <ScrollView
@@ -126,7 +108,7 @@ export default function WelcomeScreen() {
           <View style={styles.hero}>
             <View style={styles.inner}>
               <LanguageSwitch />
-              <Logo size={64} />
+              <Logo size={64} onDark />
               <Text style={styles.brand} accessibilityRole="header">
                 SubShare
               </Text>
@@ -137,8 +119,8 @@ export default function WelcomeScreen() {
               <View style={styles.features}>
                 {FEATURES.map((feature) => (
                   <View key={feature.text} style={styles.feature}>
-                    <View style={[styles.featureIcon, { backgroundColor: feature.background }]}>
-                      <Ionicons name={feature.icon} size={18} color={feature.color} />
+                    <View style={styles.featureIcon}>
+                      <Ionicons name={feature.icon} size={18} color={colors.white} />
                     </View>
                     <Text style={styles.featureText}>{t(feature.text)}</Text>
                   </View>
@@ -267,39 +249,13 @@ function ServerMessage({ error }) {
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.midnight, overflow: "hidden" },
+  root: { flex: 1, backgroundColor: colors.black, overflow: "hidden" },
   flex: { flex: 1 },
   scroll: { flexGrow: 1 },
 
   // Свечения на фоне. boxShadow: "сдвиг по x, сдвиг по y, размытие, расширение, цвет".
   // Каждый круг целиком за краем экрана — видна только его тень. Расширение
   // не больше радиуса круга, иначе тень станет не круглой, а почти квадратной.
-  glow: { position: "absolute" },
-  glowViolet: {
-    width: 240,
-    height: 240,
-    borderRadius: 120,
-    top: -210,
-    right: -210,
-    boxShadow: "0px 0px 120px 120px rgba(157, 112, 252, 0.45)",
-  },
-  glowBlue: {
-    width: 180,
-    height: 180,
-    borderRadius: 90,
-    top: 230,
-    left: -190,
-    boxShadow: "0px 0px 100px 90px rgba(73, 157, 252, 0.35)",
-  },
-  glowMint: {
-    width: 160,
-    height: 160,
-    borderRadius: 80,
-    top: 340,
-    right: -170,
-    boxShadow: "0px 0px 90px 80px rgba(53, 218, 185, 0.35)",
-  },
-
   // Верх: логотип, девиз, преимущества
   hero: {
     flexGrow: 1,
@@ -321,7 +277,7 @@ const styles = StyleSheet.create({
     fontFamily: fonts.medium,
     fontSize: 16,
     lineHeight: 23,
-    color: colors.lavender,
+    color: colors.silver,
     maxWidth: 330,
     marginTop: 6,
   },
@@ -333,6 +289,8 @@ const styles = StyleSheet.create({
     borderRadius: 18,
     alignItems: "center",
     justifyContent: "center",
+    borderWidth: 1,
+    borderColor: "rgba(255, 255, 255, 0.35)",
   },
   featureText: {
     flex: 1,
@@ -363,16 +321,16 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(255, 255, 255, 0.08)",
   },
   languageActive: { backgroundColor: colors.white },
-  languageText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.lavender },
-  languageTextActive: { color: colors.midnight },
-  link: { fontFamily: fonts.semibold, color: colors.sapphire },
+  languageText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.silver },
+  languageTextActive: { color: colors.black },
+  link: { fontFamily: fonts.semibold, color: colors.black },
   message: {
     flexDirection: "row",
     alignItems: "flex-start",
     gap: 8,
     padding: 12,
     borderRadius: radius.s,
-    backgroundColor: "rgba(57, 89, 191, 0.08)",
+    backgroundColor: "rgba(17, 17, 17, 0.08)",
   },
   messageError: { backgroundColor: "rgba(255, 107, 107, 0.12)" },
   messageText: {

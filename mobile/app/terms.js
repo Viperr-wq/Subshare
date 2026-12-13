@@ -6,7 +6,7 @@ import { getLanguage } from "../lib/i18n";
 const TEXT = {
   ru: {
     title: "Условия использования SubShare",
-    intro: "Действуют с 1 декабря 2026 года. Входя в SubShare, вы принимаете эти условия.",
+    intro: "Действуют с 13 декабря 2026 года. Входя в SubShare, вы принимаете эти условия.",
     sections: [
       [
         "Что такое SubShare",
@@ -18,7 +18,7 @@ const TEXT = {
       ],
       [
         "Оплата приложения для Android",
-        "Приложение для Android платное: цена за 30 дней указана на сайте перед скачиванием. Оплата — переводом команде SubShare по номеру телефона (Kaspi или любой банк); номер тоже показан на сайте. Команда проверяет переводы вручную; если перевод не нашёлся, оплаченные дни не засчитываются. Веб-версия бесплатна. Тем, кто зарегистрировался до появления оплаты, приложение бесплатно.",
+        "Приложение для Android платное: цена за 30 дней указана на сайте перед скачиванием. Оплата — переводом команде SubShare по номеру телефона (Kaspi или любой банк); номер тоже показан на сайте. Команда проверяет переводы вручную; если перевод не нашёлся, оплаченные дни не засчитываются. Веб-версия бесплатна.",
       ],
       [
         "Сервисы подписок",
@@ -46,7 +46,7 @@ const TEXT = {
   kk: {
     title: "SubShare пайдалану шарттары",
     intro:
-      "2026 жылғы 1 желтоқсаннан бастап қолданылады. SubShare-ге кіре отырып, сіз осы шарттарды қабылдайсыз.",
+      "2026 жылғы 13 желтоқсаннан бастап қолданылады. SubShare-ге кіре отырып, сіз осы шарттарды қабылдайсыз.",
     sections: [
       [
         "SubShare деген не",
@@ -58,7 +58,7 @@ const TEXT = {
       ],
       [
         "Android қосымшасының төлемі",
-        "Android қосымшасы ақылы: 30 күндік бағасы жүктеу алдында сайтта көрсетілген. Төлем — SubShare командасына телефон нөмірі бойынша аударым (Kaspi немесе кез келген банк); нөмір де сайтта көрсетілген. Команда аударымдарды қолмен тексереді; аударым табылмаса, төленген күндер есептелмейді. Веб-нұсқа тегін. Төлем енгізілгенге дейін тіркелгендер үшін қосымша тегін.",
+        "Android қосымшасы ақылы: 30 күндік бағасы жүктеу алдында сайтта көрсетілген. Төлем — SubShare командасына телефон нөмірі бойынша аударым (Kaspi немесе кез келген банк); нөмір де сайтта көрсетілген. Команда аударымдарды қолмен тексереді; аударым табылмаса, төленген күндер есептелмейді. Веб-нұсқа тегін.",
       ],
       [
         "Жазылым сервистері",
@@ -85,7 +85,7 @@ const TEXT = {
   },
   en: {
     title: "SubShare Terms of Use",
-    intro: "Effective December 1, 2026. By signing in to SubShare, you accept these terms.",
+    intro: "Effective December 13, 2026. By signing in to SubShare, you accept these terms.",
     sections: [
       [
         "What SubShare is",
@@ -97,7 +97,7 @@ const TEXT = {
       ],
       [
         "Paying for the Android app",
-        "The Android app is paid: the price for 30 days is shown on the website before you download it. You pay by a transfer to the SubShare team by phone number (Kaspi or any bank); the number is shown on the website too. The team checks transfers by hand; if a transfer isn't found, the paid days don't count. The web version is free. For people who signed up before payment was introduced, the app is free.",
+        "The Android app is paid: the price for 30 days is shown on the website before you download it. You pay by a transfer to the SubShare team by phone number (Kaspi or any bank); the number is shown on the website too. The team checks transfers by hand; if a transfer isn't found, the paid days don't count. The web version is free.",
       ],
       [
         "Subscription services",

@@ -234,7 +234,7 @@ export default function EmailScreen() {
   );
 }
 
-// Ответ сервера над кнопкой: ошибка (розовая) или «готово» (мятная)
+// Ответ сервера над кнопкой: ошибка (розовая) или «готово» (зелёная)
 function Message({ message }) {
   if (!message) return null;
   return (
@@ -267,9 +267,9 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     textAlign: "center",
   },
-  link: { fontFamily: fonts.semibold, color: colors.sapphire },
+  link: { fontFamily: fonts.semibold, color: colors.black },
   linkButton: { alignSelf: "center", paddingVertical: 6, paddingHorizontal: 12 },
-  linkText: { fontFamily: fonts.semibold, fontSize: 15, color: colors.sapphire },
+  linkText: { fontFamily: fonts.semibold, fontSize: 15, color: colors.black },
   // Как на экране входа: тёмный текст на розовом фоне читается лучше красного
   message: {
     flexDirection: "row",
@@ -280,6 +280,6 @@ const styles = StyleSheet.create({
     borderRadius: radius.m,
     backgroundColor: "rgba(255, 107, 107, 0.12)",
   },
-  messageOk: { backgroundColor: "rgba(53, 218, 185, 0.16)" },
+  messageOk: { backgroundColor: "#DDF8F2" },
   messageText: { flex: 1, fontFamily: fonts.medium, fontSize: 14, lineHeight: 19, color: colors.text },
 });

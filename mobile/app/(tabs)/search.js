@@ -254,9 +254,9 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     backgroundColor: colors.white,
   },
-  filterSelected: { borderColor: colors.sapphire, backgroundColor: "#E1E7FB" },
+  filterSelected: { borderColor: colors.black, backgroundColor: "#E6E6E6" },
   filterText: { fontFamily: fonts.medium, fontSize: 14, color: colors.text },
-  filterTextSelected: { fontFamily: fonts.semibold, color: colors.sapphire },
+  filterTextSelected: { fontFamily: fonts.semibold, color: colors.black },
 
   // Анкета
   card: { gap: 12 },
@@ -272,8 +272,8 @@ const styles = StyleSheet.create({
     fontFamily: fonts.semibold,
     fontSize: 12,
   },
-  kindOffer: { backgroundColor: "rgba(53, 218, 185, 0.18)", color: "#16866F" },
-  kindSeek: { backgroundColor: "rgba(157, 112, 252, 0.16)", color: "#6B43C9" },
+  kindOffer: { backgroundColor: colors.black, color: colors.white },
+  kindSeek: { backgroundColor: "#E6E6E6", color: colors.black },
   author: { gap: 3 },
   authorName: { fontFamily: fonts.semibold, fontSize: 15, color: colors.text },
   text: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 21, color: colors.text },

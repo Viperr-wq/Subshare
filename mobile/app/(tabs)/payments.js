@@ -3,7 +3,6 @@
 // а здесь отмечает, что оплата сделана.
 import { Ionicons } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
-import { LinearGradient } from "expo-linear-gradient";
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
@@ -147,22 +146,14 @@ function ownerIdsByGroup(groups) {
 function Summary({ total, count, overdueCount }) {
   return (
     <View style={styles.summaryShadow}>
-      <LinearGradient
-        colors={[colors.sapphire, colors.violet]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={styles.summary}
-      >
-        {/* Полупрозрачные круги — просто украшение фона */}
-        <View style={[styles.circle, styles.circleTop]} />
-        <View style={[styles.circle, styles.circleBottom]} />
+      <View style={[styles.summary, { backgroundColor: colors.black }]}>
 
         <Text style={styles.summaryLabel}>{t("К оплате")}</Text>
         <Text style={styles.summaryAmount}>{formatMoney(total)}</Text>
 
         <View style={styles.pills}>
           <View style={styles.pill}>
-            <Ionicons name="receipt-outline" size={15} color={colors.sapphire} />
+            <Ionicons name="receipt-outline" size={15} color={colors.black} />
             <Text style={styles.pillText}>
               {count} {plural(count, "счёт", "счёта", "счетов")}
             </Text>
@@ -177,7 +168,7 @@ function Summary({ total, count, overdueCount }) {
             </View>
           ) : null}
         </View>
-      </LinearGradient>
+      </View>
     </View>
   );
 }
@@ -262,29 +253,14 @@ const styles = StyleSheet.create({
     color: colors.text,
   },
 
-  // Тень — на внешнем блоке, потому что градиент обрезает всё за своими краями
+  // Тень — на внешнем блоке, потому что карточка обрезает всё за своими краями
   // (overflow: "hidden" — чтобы круги не вылезали)
   summaryShadow: {
     borderRadius: radius.l,
-    boxShadow: "0px 14px 30px rgba(57, 89, 191, 0.3)",
+    boxShadow: "0px 14px 30px rgba(17, 17, 17, 0.18)",
   },
   summary: { borderRadius: radius.l, padding: 20, overflow: "hidden" },
-  circle: { position: "absolute", borderRadius: radius.round },
-  circleTop: {
-    width: 180,
-    height: 180,
-    top: -80,
-    right: -50,
-    backgroundColor: "rgba(255, 255, 255, 0.1)",
-  },
-  circleBottom: {
-    width: 110,
-    height: 110,
-    bottom: -50,
-    right: 40,
-    backgroundColor: "rgba(53, 218, 185, 0.2)",
-  },
-  summaryLabel: { fontFamily: fonts.medium, fontSize: 14.5, color: colors.lavender },
+  summaryLabel: { fontFamily: fonts.medium, fontSize: 14.5, color: colors.silver },
   summaryAmount: { fontFamily: fonts.heading, fontSize: 32, color: colors.white, marginTop: 6 },
   pills: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginTop: 18 },
   pill: {
@@ -297,7 +273,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.white,
   },
   overduePill: { backgroundColor: colors.overdue },
-  pillText: { fontFamily: fonts.medium, fontSize: 13.5, color: colors.midnight },
+  pillText: { fontFamily: fonts.medium, fontSize: 13.5, color: colors.black },
   overduePillText: { fontFamily: fonts.semibold, color: colors.white },
 
   debt: { gap: 14 },

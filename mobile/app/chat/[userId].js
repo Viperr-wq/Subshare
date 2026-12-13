@@ -453,7 +453,7 @@ export default function DirectChatScreen() {
           onEndReached={loadOlder}
           onEndReachedThreshold={0.3}
           ListFooterComponent={
-            loadingOlder ? <ActivityIndicator color={colors.sapphire} style={styles.olderLoading} /> : null
+            loadingOlder ? <ActivityIndicator color={colors.black} style={styles.olderLoading} /> : null
           }
           keyboardShouldPersistTaps="handled"
         />
@@ -626,15 +626,15 @@ const styles = StyleSheet.create({
   rowFirst: { marginTop: 10 },
   rowMine: { justifyContent: "flex-end" },
   // Сообщение, к которому прокрутили: полоса во всю ширину экрана
-  rowHighlighted: { marginHorizontal: -12, paddingHorizontal: 12, backgroundColor: "rgba(73, 157, 252, 0.18)" },
+  rowHighlighted: { marginHorizontal: -12, paddingHorizontal: 12, backgroundColor: "rgba(17, 17, 17, 0.08)" },
   bubble: { maxWidth: "80%", paddingTop: 8, paddingBottom: 6, paddingHorizontal: 12, borderRadius: 18 },
-  bubbleMine: { backgroundColor: colors.sapphire, borderBottomRightRadius: 6 },
+  bubbleMine: { backgroundColor: colors.black, borderBottomRightRadius: 6 },
   bubbleOther: { backgroundColor: colors.white, borderBottomLeftRadius: 6, ...shadow },
   bubbleEditing: { opacity: 0.55 },
   text: { fontFamily: fonts.regular, fontSize: 15.5, lineHeight: 21, color: colors.text },
   textMine: { color: colors.white },
   time: { alignSelf: "flex-end", marginTop: 2, fontFamily: fonts.regular, fontSize: 11.5, color: colors.textMuted },
-  timeMine: { color: colors.lavender },
+  timeMine: { color: colors.silver },
 
   // Приглашение в группу
   invite: {
@@ -644,7 +644,7 @@ const styles = StyleSheet.create({
     padding: 14,
     borderRadius: 18,
     borderWidth: 1.5,
-    borderColor: colors.lavender,
+    borderColor: colors.silver,
     backgroundColor: colors.white,
     ...shadow,
   },

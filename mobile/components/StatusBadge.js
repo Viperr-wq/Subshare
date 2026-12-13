@@ -8,11 +8,11 @@ import { colors, fonts, radius } from "../lib/theme";
 
 const STATES = {
   paid: { label: "Оплачено", icon: "checkmark-circle", background: "#DDF8F2", text: "#0E8A72" },
-  sent: { label: "Ждёт подтверждения", icon: "hourglass", background: "#E3EEFF", text: "#2A6FD0" },
+  sent: { label: "Ждёт подтверждения", icon: "hourglass", background: "#ECECEC", text: colors.black },
   pending: { label: "Ждём оплату", icon: "time", background: "#FFF3D6", text: "#9A6A00" },
   overdue: { label: "Просрочено", icon: "alert-circle", background: "#FFE4E4", text: "#D63C3C" },
-  owner: { label: "Владелец", icon: "star", background: "#E1E7FB", text: colors.sapphire },
-  none: { label: "Счёт не выставлен", icon: "remove-circle-outline", background: "#EEF0F6", text: colors.textMuted },
+  owner: { label: "Владелец", icon: "star", background: colors.black, text: colors.white },
+  none: { label: "Счёт не выставлен", icon: "remove-circle-outline", background: "#EEEEEE", text: colors.textMuted },
 };
 
 // Статус платежа с сервера → ключ для плашки: "paid" | "sent" | "pending" | "overdue".

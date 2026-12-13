@@ -3,7 +3,6 @@
 // если этого номера ещё нет в SubShare, сервер сам создаст по нему аккаунт.
 import { Ionicons } from "@expo/vector-icons";
 import * as Clipboard from "expo-clipboard";
-import { LinearGradient } from "expo-linear-gradient";
 import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { useState } from "react";
 import { Platform, Share, StyleSheet, Text, View } from "react-native";
@@ -24,8 +23,8 @@ import { useLoad } from "../../../lib/useLoad";
 import { t } from "../../../lib/i18n";
 
 const MAX_MEMBERS = 10; // больше участников в одной группе сервер не разрешает
-// Лаванда из theme.js (#C3CEFA) с прозрачностью 30%: на светлом фоне экрана — нежно-голубой
-const LAVENDER_SOFT = "rgba(195, 206, 250, 0.3)";
+// Чёрный с прозрачностью 5%: на светлом фоне экрана — светло-серый
+const SOFT_GREY = "rgba(17, 17, 17, 0.05)";
 const NBSP = String.fromCharCode(160); // неразрывный пробел: в этом месте строка не переносится
 
 export default function InviteScreen() {
@@ -167,7 +166,7 @@ export default function InviteScreen() {
       {/* Ссылка-приглашение: друзья вступят сами, номер каждого вводить не нужно */}
       <Card style={styles.linkCard}>
         <View style={styles.linkHead}>
-          <Ionicons name="link" size={20} color={colors.sapphire} />
+          <Ionicons name="link" size={20} color={colors.black} />
           <Text style={styles.linkTitle}>{t("Ссылка-приглашение")}</Text>
         </View>
         <Text style={styles.linkHint}>
@@ -214,18 +213,13 @@ export default function InviteScreen() {
       <PhoneField value={phone} onChangeText={setPhone} error={showErrors ? errors.phone : null} />
 
       <View style={styles.tip}>
-        <Ionicons name="information-circle" size={20} color={colors.sapphire} />
+        <Ionicons name="information-circle" size={20} color={colors.black} />
         <Text style={styles.tipText}>
           {t("Если этого номера ещё нет в SubShare, по нему будет создан аккаунт — потом с этим номером можно войти самостоятельно.")}
         </Text>
       </View>
 
-      <LinearGradient
-        colors={[colors.sapphire, colors.violet]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={styles.preview}
-      >
+      <View style={[styles.preview, { backgroundColor: colors.black }]}>
         {/* Кто сейчас в группе + кружок нового участника */}
         <View style={styles.avatars}>
           {group.members.map((member, index) => (
@@ -258,13 +252,13 @@ export default function InviteScreen() {
 
         {shareNow > shareAfter ? (
           <View style={styles.savingsPill}>
-            <Ionicons name="sparkles" size={14} color={colors.midnight} />
+            <Ionicons name="pricetag" size={14} color={colors.black} />
             <Text style={styles.savingsPillText}>
               {t("Экономия на человека — {amount}", { amount: saving })}
             </Text>
           </View>
         ) : null}
-      </LinearGradient>
+      </View>
 
       <Button title={t("Добавить в группу")} icon="person-add" onPress={handleInvite} />
       {serverError ? (
@@ -288,11 +282,11 @@ const styles = StyleSheet.create({
   linkUrl: {
     fontFamily: fonts.medium,
     fontSize: 14,
-    color: colors.sapphire,
+    color: colors.black,
     paddingVertical: 10,
     paddingHorizontal: 12,
     borderRadius: radius.s,
-    backgroundColor: LAVENDER_SOFT,
+    backgroundColor: SOFT_GREY,
   },
   linkButtons: { flexDirection: "row", gap: 10 },
   linkButton: { flex: 1 },
@@ -307,7 +301,7 @@ const styles = StyleSheet.create({
     gap: 10,
     padding: 14,
     borderRadius: radius.m,
-    backgroundColor: LAVENDER_SOFT,
+    backgroundColor: SOFT_GREY,
   },
   tipText: { flex: 1, fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.textMuted },
 
@@ -315,7 +309,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.l,
     padding: 20,
     gap: 18,
-    boxShadow: "0px 12px 28px rgba(57, 89, 191, 0.3)",
+    boxShadow: "0px 12px 28px rgba(17, 17, 17, 0.18)",
   },
   avatars: { flexDirection: "row", alignItems: "center" },
   avatarRing: { borderWidth: 2, borderColor: colors.white, borderRadius: radius.round },
@@ -332,8 +326,8 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  newAvatarFilled: { borderStyle: "solid", borderColor: colors.white, backgroundColor: colors.mint },
-  newInitials: { fontFamily: fonts.semibold, fontSize: 13, color: colors.midnight },
+  newAvatarFilled: { borderStyle: "solid", borderColor: colors.white, backgroundColor: colors.white },
+  newInitials: { fontFamily: fonts.semibold, fontSize: 13, color: colors.black },
 
   shareRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
   shareColumn: { flexShrink: 1, gap: 4 },
@@ -360,9 +354,9 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     paddingHorizontal: 12,
     borderRadius: radius.m,
-    backgroundColor: colors.mint,
+    backgroundColor: colors.white,
   },
-  savingsPillText: { flexShrink: 1, fontFamily: fonts.semibold, fontSize: 13, color: colors.midnight },
+  savingsPillText: { flexShrink: 1, fontFamily: fonts.semibold, fontSize: 13, color: colors.black },
 
   errorNote: {
     flexDirection: "row",

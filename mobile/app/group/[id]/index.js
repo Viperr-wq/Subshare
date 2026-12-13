@@ -2,7 +2,6 @@
 // оплачены за выбранный месяц, вход в чат группы, участники с их оценками и управление группой.
 // Владелец видит кнопки управления, участник — свою долю и кнопку «Выйти».
 import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
 import { router, Stack, useLocalSearchParams } from "expo-router";
 import { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
@@ -330,7 +329,7 @@ export default function GroupScreen() {
           </View>
         );
       }
-      return <ActivityIndicator color={colors.sapphire} style={styles.periodLoading} />;
+      return <ActivityIndicator color={colors.black} style={styles.periodLoading} />;
     }
 
     if (!hasInvoices) return renderNoInvoices();
@@ -366,7 +365,7 @@ export default function GroupScreen() {
           </Text>
         ) : (
           <View style={styles.done}>
-            <Ionicons name="checkmark-circle" size={18} color={colors.mint} />
+            <Ionicons name="checkmark-circle" size={18} color={colors.paidText} />
             <Text style={styles.doneText}>{t("Всё собрано — все доли оплачены")}</Text>
           </View>
         )}
@@ -375,7 +374,7 @@ export default function GroupScreen() {
         {isOwner && canBillPeriod && unbilled.length > 0 ? (
           <View style={styles.unbilled}>
             <View style={styles.unbilledTop}>
-              <Ionicons name="person-add-outline" size={18} color={colors.sapphire} />
+              <Ionicons name="person-add-outline" size={18} color={colors.black} />
               <Text style={styles.unbilledText}>
                 {t("Нет счёта за {month}: {names}", {
                   month: monthText,
@@ -720,7 +719,7 @@ function PeriodMessage({ title, text, children }) {
   return (
     <View style={styles.periodCenter}>
       <View style={styles.periodIcon}>
-        <Ionicons name="receipt-outline" size={24} color={colors.sapphire} />
+        <Ionicons name="receipt-outline" size={24} color={colors.black} />
       </View>
       <Text style={styles.periodTitle}>{title}</Text>
       {text ? <Text style={styles.centerText}>{text}</Text> : null}
@@ -768,7 +767,7 @@ function ShareCard({ group, share, isOwner, owner, ownerPhone }) {
         <Text style={styles.sharePer}>{perMonth()}</Text>
       </Text>
       <View style={styles.savePill}>
-        <Ionicons name="sparkles" size={14} color={colors.midnight} />
+        <Ionicons name="pricetag" size={14} color={colors.black} />
         <Text style={styles.savePillText}>
           {t("Экономия {amount}", { amount: formatMoney(group.total_price - share) })}
           {perMonth()}
@@ -794,18 +793,13 @@ function ShareCard({ group, share, isOwner, owner, ownerPhone }) {
 
 function GradientCard({ children }) {
   return (
-    <LinearGradient
-      colors={[colors.sapphire, colors.violet]}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={styles.shareCard}
-    >
+    <View style={[styles.shareCard, { backgroundColor: colors.black }]}>
       {children}
-    </LinearGradient>
+    </View>
   );
 }
 
-// Строка в градиентной карточке: подпись слева, сумма справа
+// Строка в чёрной карточке: подпись слева, сумма справа
 function ShareRow({ label, value, mint, border }) {
   return (
     <View style={[styles.shareRow, border && styles.shareRowBorder]}>
@@ -895,7 +889,7 @@ function RatingLine({ member, onRate }) {
   return (
     <View style={styles.ratingRow}>
       <View style={styles.ratingAverage}>
-        <Ionicons name="star" size={14} color={count ? colors.star : colors.lavender} />
+        <Ionicons name="star" size={14} color={count ? colors.star : colors.silver} />
         <Text style={styles.ratingText}>
           {count
             ? `${formatRating(member.rating)} · ${count} ${plural(count, "оценка", "оценки", "оценок")}`
@@ -931,7 +925,7 @@ function ChatCard({ unread, onPress }) {
   return (
     <Card onPress={onPress} style={styles.chatCard}>
       <View style={styles.chatIcon}>
-        <Ionicons name="chatbubbles" size={22} color={colors.sapphire} />
+        <Ionicons name="chatbubbles" size={22} color={colors.black} />
       </View>
       <View style={styles.chatInfo}>
         <Text style={styles.chatTitle}>{t("Чат группы")}</Text>
@@ -952,7 +946,7 @@ function ChatCard({ unread, onPress }) {
 // (удаление участника: чтобы в списке не пестрели красные кружки)
 function IconButton({ icon, label, onPress, disabled, subtle }) {
   const [busy, setBusy] = useState(false);
-  const color = subtle ? colors.textMuted : colors.sapphire;
+  const color = subtle ? colors.textMuted : colors.black;
 
   // Если onPress ждёт ответа сервера (вернул Promise) — показываем «крутилку», как у Button
   async function handlePress() {
@@ -1021,11 +1015,11 @@ const styles = StyleSheet.create({
     borderRadius: radius.l,
     padding: 20,
     gap: 4,
-    boxShadow: "0px 10px 24px rgba(57, 89, 191, 0.3)",
+    boxShadow: "0px 10px 24px rgba(17, 17, 17, 0.18)",
   },
-  shareLabel: { fontFamily: fonts.medium, fontSize: 14, color: colors.lavender },
+  shareLabel: { fontFamily: fonts.medium, fontSize: 14, color: colors.silver },
   shareAmount: { fontFamily: fonts.heading, fontSize: 30, color: colors.white },
-  sharePer: { fontFamily: fonts.medium, fontSize: 15, color: colors.lavender },
+  sharePer: { fontFamily: fonts.medium, fontSize: 15, color: colors.silver },
   savePill: {
     flexDirection: "row",
     alignItems: "center",
@@ -1035,14 +1029,14 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     paddingHorizontal: 12,
     borderRadius: radius.round,
-    backgroundColor: colors.mint,
+    backgroundColor: colors.white,
   },
-  savePillText: { fontFamily: fonts.semibold, fontSize: 14, color: colors.midnight },
+  savePillText: { fontFamily: fonts.semibold, fontSize: 14, color: colors.black },
   shareBox: {
     marginTop: 14,
     paddingHorizontal: 14,
     borderRadius: radius.m,
-    backgroundColor: "rgba(16, 23, 39, 0.22)",
+    backgroundColor: "rgba(255, 255, 255, 0.1)",
   },
   shareBoxText: {
     paddingVertical: 12,
@@ -1053,12 +1047,12 @@ const styles = StyleSheet.create({
   },
   shareRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 11 },
   shareRowBorder: { borderTopWidth: 1, borderTopColor: "rgba(255, 255, 255, 0.14)" },
-  shareRowLabel: { flex: 1, fontFamily: fonts.regular, fontSize: 14, color: colors.lavender },
+  shareRowLabel: { flex: 1, fontFamily: fonts.regular, fontSize: 14, color: colors.silver },
   shareRowValue: { fontFamily: fonts.heading, fontSize: 16, color: colors.white },
-  mintText: { color: colors.mint },
+  mintText: { color: colors.white, textDecorationLine: "underline" },
   contact: { alignItems: "flex-end", gap: 2 },
   contactName: { fontFamily: fonts.semibold, fontSize: 15, color: colors.white },
-  contactPhone: { fontFamily: fonts.regular, fontSize: 13.5, color: colors.lavender },
+  contactPhone: { fontFamily: fonts.regular, fontSize: 13.5, color: colors.silver },
 
   viewOnly: { flexDirection: "row", alignItems: "center", gap: 10 },
 
@@ -1070,12 +1064,12 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(57, 89, 191, 0.1)",
+    backgroundColor: "rgba(17, 17, 17, 0.06)",
   },
   chatInfo: { flex: 1, gap: 2 },
   chatTitle: { fontFamily: fonts.semibold, fontSize: 16, color: colors.text },
   chatSub: { fontFamily: fonts.regular, fontSize: 13.5, color: colors.textMuted },
-  chatSubNew: { fontFamily: fonts.semibold, color: colors.sapphire },
+  chatSubNew: { fontFamily: fonts.semibold, color: colors.black },
   viewOnlyText: {
     flex: 1,
     fontFamily: fonts.regular,
@@ -1093,7 +1087,7 @@ const styles = StyleSheet.create({
   monthCenter: { flex: 1, alignItems: "center", gap: 2 },
   monthTitle: { fontFamily: fonts.headingSemi, fontSize: 17, color: colors.text },
   monthHint: { fontFamily: fonts.regular, fontSize: 13, color: colors.textMuted },
-  monthLink: { fontFamily: fonts.semibold, fontSize: 13, color: colors.sapphire },
+  monthLink: { fontFamily: fonts.semibold, fontSize: 13, color: colors.black },
   divider: { height: 1, marginVertical: 14, backgroundColor: colors.border },
   periodLoading: { marginVertical: 28 },
   periodCenter: { alignItems: "center", gap: 10 },
@@ -1103,7 +1097,7 @@ const styles = StyleSheet.create({
     borderRadius: 26,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(57, 89, 191, 0.1)",
+    backgroundColor: "rgba(17, 17, 17, 0.06)",
   },
   periodTitle: {
     fontFamily: fonts.semibold,
@@ -1178,7 +1172,7 @@ const styles = StyleSheet.create({
   },
   ratingAverage: { flexDirection: "row", alignItems: "center", gap: 4 },
   ratingText: { fontFamily: fonts.regular, fontSize: 13, color: colors.textMuted },
-  rateText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.sapphire },
+  rateText: { fontFamily: fonts.semibold, fontSize: 13, color: colors.black },
   myStars: { flexDirection: "row", alignItems: "center", gap: 5 },
   memberActions: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginLeft: 54 }, // 54 = аватар 42 + отступ 12
   faded: { opacity: 0.5 },
@@ -1196,7 +1190,7 @@ const styles = StyleSheet.create({
     color: colors.textMuted,
     textAlign: "center",
   },
-  hintLink: { fontFamily: fonts.semibold, color: colors.sapphire },
+  hintLink: { fontFamily: fonts.semibold, color: colors.black },
 
   // 6. Подсказка внизу
   note: { flexDirection: "row", gap: 8, paddingHorizontal: 4 },
@@ -1215,7 +1209,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.round,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(57, 89, 191, 0.1)",
+    backgroundColor: "rgba(17, 17, 17, 0.06)",
   },
   iconButtonSubtle: { width: 26, height: 26, backgroundColor: "transparent" },
   hovered: { opacity: 0.85 },

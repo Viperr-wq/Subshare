@@ -162,4 +162,7 @@ export const api = {
   markPaid: (paymentId) => request("POST", `/payments/${paymentId}/pay`), // владелец: «Получил»
   markNotReceived: (paymentId) => request("POST", `/payments/${paymentId}/not-received`),
   remindPayment: (paymentId) => request("POST", `/payments/${paymentId}/remind`), // владелец: «Напомнить»
+
+  // Отзыв о SubShare: stars — оценка 1–5, text — что понравилось и что улучшить
+  sendFeedback: (stars, text) => request("POST", "/feedback", { stars, text, source: "app" }),
 };

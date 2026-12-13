@@ -7,11 +7,11 @@ const TEXT = {
   ru: {
     title: "Политика конфиденциальности SubShare",
     intro:
-      "Действует с 1 декабря 2026 года. SubShare — приложение для учёта совместной оплаты подписок, учебный проект команды SubShare (Казахстан). Пользуясь приложением, вы соглашаетесь на обработку ваших данных так, как описано ниже.",
+      "Действует с 13 декабря 2026 года. SubShare — приложение для учёта совместной оплаты подписок, учебный проект команды SubShare (Казахстан). Пользуясь приложением, вы соглашаетесь на обработку ваших данных так, как описано ниже.",
     sections: [
       [
         "Какие данные мы храним",
-        "Имя и номер телефона из вашего Telegram (вы сами делитесь ими при входе) и id в Telegram — или, если вы регистрируетесь по почте, имя, номер, адрес почты и пароль (храним только его хеш — по нему пароль не узнать); выбранный язык; ваши группы, доли, счета и отметки об оплате; сообщения в чатах групп и оценки, которые участники ставят друг другу; ваши анкеты в «Поиске людей», личные сообщения, блокировки и жалобы; имена и номера людей, которых вы добавляете в группы; если вы платите за приложение для Android — сумму, дату и результат проверки перевода.",
+        "Имя и номер телефона из вашего Telegram (вы сами делитесь ими при входе) и id в Telegram — или, если вы регистрируетесь по почте, имя, номер, адрес почты и пароль (храним только его хеш — по нему пароль не узнать); выбранный язык; ваши группы, доли, счета и отметки об оплате; сообщения в чатах групп и оценки, которые участники ставят друг другу; ваши анкеты в «Поиске людей», личные сообщения, блокировки и жалобы; имена и номера людей, которых вы добавляете в группы; если вы платите за приложение для Android — сумму, дату и результат проверки перевода; ваши отзывы о SubShare.",
       ],
       [
         "Зачем",
@@ -27,7 +27,7 @@ const TEXT = {
       ],
       [
         "Где хранятся данные",
-        "На серверах хостинга Render и базы данных Neon в Германии (Франкфурт). Сообщения бота отправляются через Telegram, письма с кодами — через Gmail (Google). Деньги через SubShare не проходят, данные банковских карт мы не получаем.",
+        "На серверах хостинга Render и базы данных Neon в Германии (Франкфурт). Сообщения бота отправляются через Telegram, письма с кодами — через Gmail (Google). Деньги через SubShare не проходят, данные банковских карт мы не получаем. На сайте работает Google Analytics: он считает посещения и нажатия кнопок — без вашего имени и номера телефона, чтобы мы понимали, что улучшить. Его можно отключить блокировщиком рекламы или в настройках браузера.",
       ],
       [
         "Как удалить данные",
@@ -42,11 +42,11 @@ const TEXT = {
   kk: {
     title: "SubShare құпиялылық саясаты",
     intro:
-      "2026 жылғы 1 желтоқсаннан бастап қолданылады. SubShare — жазылымдарды бірге төлеуді есепке алуға арналған қосымша, SubShare командасының оқу жобасы (Қазақстан). Қосымшаны пайдалана отырып, сіз деректеріңіздің төменде сипатталғандай өңделуіне келісесіз.",
+      "2026 жылғы 13 желтоқсаннан бастап қолданылады. SubShare — жазылымдарды бірге төлеуді есепке алуға арналған қосымша, SubShare командасының оқу жобасы (Қазақстан). Қосымшаны пайдалана отырып, сіз деректеріңіздің төменде сипатталғандай өңделуіне келісесіз.",
     sections: [
       [
         "Қандай деректерді сақтаймыз",
-        "Telegram-дағы атыңыз бен телефон нөміріңіз (кіру кезінде өзіңіз бөлісесіз) және Telegram id — немесе пошта арқылы тіркелсеңіз, атыңыз, нөміріңіз, пошта мекенжайыңыз және құпиясөзіңіз (тек оның хешін сақтаймыз — одан құпиясөзді білу мүмкін емес); таңдалған тіл; топтарыңыз, үлестеріңіз, шоттарыңыз және төлем белгілері; топ чаттарындағы хабарламалар және қатысушылардың бір-біріне қойған бағалары; «Адам іздеу» бөліміндегі хабарландыруларыңыз, жеке хабарламалар, бұғаттаулар мен шағымдар; топқа қосқан адамдардың аттары мен нөмірлері; Android қосымшасы үшін төлесеңіз — аударымның сомасы, күні және тексеру нәтижесі.",
+        "Telegram-дағы атыңыз бен телефон нөміріңіз (кіру кезінде өзіңіз бөлісесіз) және Telegram id — немесе пошта арқылы тіркелсеңіз, атыңыз, нөміріңіз, пошта мекенжайыңыз және құпиясөзіңіз (тек оның хешін сақтаймыз — одан құпиясөзді білу мүмкін емес); таңдалған тіл; топтарыңыз, үлестеріңіз, шоттарыңыз және төлем белгілері; топ чаттарындағы хабарламалар және қатысушылардың бір-біріне қойған бағалары; «Адам іздеу» бөліміндегі хабарландыруларыңыз, жеке хабарламалар, бұғаттаулар мен шағымдар; топқа қосқан адамдардың аттары мен нөмірлері; Android қосымшасы үшін төлесеңіз — аударымның сомасы, күні және тексеру нәтижесі; SubShare туралы пікірлеріңіз.",
       ],
       [
         "Не үшін",
@@ -62,7 +62,7 @@ const TEXT = {
       ],
       [
         "Деректер қайда сақталады",
-        "Render хостингі мен Neon дерекқорының Германиядағы (Франкфурт) серверлерінде. Бот хабарламалары Telegram арқылы, кодтары бар хаттар Gmail (Google) арқылы жіберіледі. Ақша SubShare арқылы өтпейді, банк карталарының деректерін алмаймыз.",
+        "Render хостингі мен Neon дерекқорының Германиядағы (Франкфурт) серверлерінде. Бот хабарламалары Telegram арқылы, кодтары бар хаттар Gmail (Google) арқылы жіберіледі. Ақша SubShare арқылы өтпейді, банк карталарының деректерін алмаймыз. Сайтта Google Analytics жұмыс істейді: ол кірулер мен батырма басуларды санайды — атыңыз бен телефон нөміріңізсіз, нені жақсарту керегін түсіну үшін. Оны жарнама бұғаттағышпен немесе браузер баптауларында өшіруге болады.",
       ],
       [
         "Деректерді қалай өшіруге болады",
@@ -77,11 +77,11 @@ const TEXT = {
   en: {
     title: "SubShare Privacy Policy",
     intro:
-      "Effective December 1, 2026. SubShare is an app for tracking shared subscription payments, a student project by the SubShare team (Kazakhstan). By using the app, you agree to the processing of your data as described below.",
+      "Effective December 13, 2026. SubShare is an app for tracking shared subscription payments, a student project by the SubShare team (Kazakhstan). By using the app, you agree to the processing of your data as described below.",
     sections: [
       [
         "What we store",
-        "Your name and phone number from Telegram (you share them yourself when signing in) and your Telegram id — or, if you sign up with email, your name, number, email address and password (we only store its hash, which can't be turned back into the password); your chosen language; your groups, shares, bills and payment marks; messages in group chats and the ratings members give each other; your listings in “People search”, private messages, blocks and reports; names and numbers of the people you add to groups; if you pay for the Android app, the amount, date and check result of the transfer.",
+        "Your name and phone number from Telegram (you share them yourself when signing in) and your Telegram id — or, if you sign up with email, your name, number, email address and password (we only store its hash, which can't be turned back into the password); your chosen language; your groups, shares, bills and payment marks; messages in group chats and the ratings members give each other; your listings in “People search”, private messages, blocks and reports; names and numbers of the people you add to groups; if you pay for the Android app, the amount, date and check result of the transfer; the reviews of SubShare you leave.",
       ],
       [
         "Why",
@@ -97,7 +97,7 @@ const TEXT = {
       ],
       [
         "Where data is stored",
-        "On Render hosting and Neon database servers in Germany (Frankfurt). Bot messages are sent via Telegram, and emails with codes via Gmail (Google). Money doesn't go through SubShare, and we never receive bank card details.",
+        "On Render hosting and Neon database servers in Germany (Frankfurt). Bot messages are sent via Telegram, and emails with codes via Gmail (Google). Money doesn't go through SubShare, and we never receive bank card details. The website uses Google Analytics: it counts visits and button clicks — without your name or phone number — so we know what to improve. You can turn it off with an ad blocker or in your browser settings.",
       ],
       [
         "How to delete your data",

@@ -94,7 +94,7 @@ function RootNavigator({ fontsLoaded }) {
         screenOptions={{
           headerShadowVisible: false,
           headerStyle: { backgroundColor: colors.cloud },
-          headerTintColor: colors.midnight,
+          headerTintColor: colors.black,
           headerTitleStyle: { fontFamily: fonts.headingSemi, fontSize: 17 },
           headerBackButtonDisplayMode: "minimal",
           contentStyle: { backgroundColor: colors.cloud },
@@ -115,6 +115,7 @@ function RootNavigator({ fontsLoaded }) {
           <Stack.Screen name="listing/[id]" options={{ title: t("Изменить анкету") }} />
           <Stack.Screen name="chat/new" options={{ title: t("Написать по номеру") }} />
           <Stack.Screen name="chat/[userId]" options={{ title: t("Чат") }} />
+          <Stack.Screen name="feedback" options={{ title: t("Оставить отзыв") }} />
         </Stack.Protected>
 
         {/* Экран входа — только для тех, кто ещё не вошёл */}

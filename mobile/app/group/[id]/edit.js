@@ -24,8 +24,8 @@ const ALL_SERVICES = [...SERVICES, OTHER_SERVICE];
 // Лимит для новой цены. Сервер разрешает до 10 000 000 ₸ (app/schemas.py), поэтому
 // у группы может уже быть цена выше — её validate не трогает, если цену не меняли
 const MAX_PRICE = 1000000;
-// Лаванда из theme.js (#C3CEFA) с прозрачностью 30%: на светлом фоне экрана — нежно-голубой
-const LAVENDER_SOFT = "rgba(195, 206, 250, 0.3)";
+// Чёрный с прозрачностью 5%: на светлом фоне экрана — светло-серый
+const SOFT_GREY = "rgba(17, 17, 17, 0.05)";
 
 export default function EditGroupScreen() {
   const { id } = useLocalSearchParams();
@@ -177,7 +177,7 @@ function EditForm({ group }) {
       />
 
       <View style={styles.note}>
-        <Ionicons name="information-circle" size={20} color={colors.sapphire} />
+        <Ionicons name="information-circle" size={20} color={colors.black} />
         <View style={styles.noteBody}>
           <Text style={styles.noteText}>
             {t("Уже выставленные счета не изменятся — новая цена попадёт в следующие счета. Доли участников пересчитаются сразу.")}
@@ -292,25 +292,25 @@ const styles = StyleSheet.create({
     borderColor: colors.border,
     backgroundColor: colors.white,
   },
-  chipHovered: { borderColor: colors.lavender },
-  chipSelected: { borderColor: colors.sapphire, backgroundColor: LAVENDER_SOFT },
+  chipHovered: { borderColor: colors.silver },
+  chipSelected: { borderColor: colors.black, backgroundColor: SOFT_GREY },
   chipPressed: { opacity: 0.8, transform: [{ scale: 0.98 }] },
   chipText: { flexShrink: 1, fontFamily: fonts.medium, fontSize: 14.5, color: colors.text },
-  chipTextSelected: { fontFamily: fonts.semibold, color: colors.sapphire },
+  chipTextSelected: { fontFamily: fonts.semibold, color: colors.black },
 
   note: {
     flexDirection: "row",
     gap: 10,
     padding: 14,
     borderRadius: radius.m,
-    backgroundColor: LAVENDER_SOFT,
+    backgroundColor: SOFT_GREY,
   },
   noteBody: { flex: 1, gap: 8 },
   noteText: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.textMuted },
   // Части строки переносятся целиком, поэтому «833–834 ₸» не разорвётся посередине
   shareRow: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", columnGap: 6, rowGap: 2 },
   shareText: { fontFamily: fonts.medium, fontSize: 14, color: colors.text },
-  shareNew: { fontFamily: fonts.bold, color: colors.sapphire },
+  shareNew: { fontFamily: fonts.bold, color: colors.black },
 
   errorNote: {
     flexDirection: "row",

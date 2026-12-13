@@ -1,7 +1,6 @@
 // Экран «Новая группа»: выбор подписки, цена, день оплаты и число участников.
 // Внизу — подсказка, сколько заплатит каждый и сколько получится сэкономить.
 import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
 import { router, useNavigation } from "expo-router";
 import { useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
@@ -159,19 +158,14 @@ function SavingsCard({ price, members }) {
   const share = Math.min(...splitPrice(price, members));
   const saving = t("{amount}{NBSP}в{NBSP}месяц", { amount: formatMoney(price - share), NBSP }); // «в месяц» не оторвётся от суммы
   return (
-    <LinearGradient
-      colors={[colors.sapphire, colors.violet]}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={styles.savings}
-    >
+    <View style={[styles.savings, { backgroundColor: colors.black }]}>
       <View style={styles.people}>
         {Array.from({ length: members }, (_, i) => (
           <Ionicons
             key={i}
             name="person"
             size={16}
-            color={i === 0 ? colors.mint : "rgba(255, 255, 255, 0.6)"}
+            color={i === 0 ? colors.white : "rgba(255, 255, 255, 0.45)"}
           />
         ))}
       </View>
@@ -180,12 +174,12 @@ function SavingsCard({ price, members }) {
       </Text>
       <Text style={styles.savingsAmount}>{formatMoney(share)}</Text>
       <View style={styles.savingsPill}>
-        <Ionicons name="sparkles" size={15} color={colors.midnight} />
+        <Ionicons name="pricetag" size={15} color={colors.black} />
         <Text style={styles.savingsPillText}>
           {t("Экономия на человека — {amount}", { amount: saving })}
         </Text>
       </View>
-    </LinearGradient>
+    </View>
   );
 }
 
@@ -209,7 +203,7 @@ const styles = StyleSheet.create({
     borderRadius: radius.l,
     padding: 20,
     gap: 6,
-    boxShadow: "0px 12px 28px rgba(57, 89, 191, 0.3)",
+    boxShadow: "0px 12px 28px rgba(17, 17, 17, 0.18)",
   },
   people: { flexDirection: "row", flexWrap: "wrap", gap: 4, marginBottom: 6 },
   savingsText: {
@@ -228,13 +222,13 @@ const styles = StyleSheet.create({
     paddingVertical: 7,
     paddingHorizontal: 12,
     borderRadius: radius.m, // на узком экране текст переносится — тогда это скруглённый прямоугольник
-    backgroundColor: colors.mint,
+    backgroundColor: colors.white,
   },
   savingsPillText: {
     flexShrink: 1,
     fontFamily: fonts.semibold,
     fontSize: 13,
-    color: colors.midnight,
+    color: colors.black,
   },
 
   errorNote: {

@@ -160,7 +160,7 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   overlay: {
     ...StyleSheet.absoluteFillObject,
-    backgroundColor: "rgba(16, 23, 39, 0.55)",
+    backgroundColor: "rgba(17, 17, 17, 0.55)",
     alignItems: "center",
     justifyContent: "center",
     padding: 24,
@@ -181,11 +181,11 @@ const styles = StyleSheet.create({
   options: { gap: 10, marginTop: 4 },
   toastWrap: { position: "absolute", left: 16, right: 16, bottom: 96, alignItems: "center" },
   toast: {
-    backgroundColor: colors.midnight,
+    backgroundColor: colors.black,
     borderRadius: radius.m,
     paddingVertical: 12,
     paddingHorizontal: 18,
-    boxShadow: "0px 8px 24px rgba(16, 23, 39, 0.3)",
+    boxShadow: "0px 8px 24px rgba(17, 17, 17, 0.3)",
   },
   toastText: { fontFamily: fonts.medium, fontSize: 14.5, color: colors.white, textAlign: "center" },
 });

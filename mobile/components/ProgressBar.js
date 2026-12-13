@@ -4,7 +4,7 @@ import { StyleSheet, View } from "react-native";
 
 import { colors, radius } from "../lib/theme";
 
-export function ProgressBar({ value, color = colors.mint, track = "#E1E7FB", height = 10 }) {
+export function ProgressBar({ value, color = colors.black, track = "#E6E6E6", height = 10 }) {
   const percent = Math.max(0, Math.min(1, value || 0)) * 100;
   return (
     <View style={[styles.track, { backgroundColor: track, height }]}>

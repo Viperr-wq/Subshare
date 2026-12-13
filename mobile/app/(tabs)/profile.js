@@ -1,7 +1,6 @@
 // Вкладка «Профиль»: кто вошёл и его рейтинг, статистика, как работает SubShare, язык,
 // документы, выход и удаление аккаунта.
 import { Ionicons } from "@expo/vector-icons";
-import { LinearGradient } from "expo-linear-gradient";
 import { router } from "expo-router";
 import { useState } from "react";
 import { Linking, Pressable, StyleSheet, Text, View } from "react-native";
@@ -89,15 +88,7 @@ export default function ProfileScreen() {
       <Text style={styles.title}>{t("Профиль")}</Text>
 
       <View style={styles.profileShadow}>
-        <LinearGradient
-          colors={[colors.sapphire, colors.violet]}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={styles.profile}
-        >
-          {/* Полупрозрачные круги — просто украшение фона */}
-          <View style={[styles.circle, styles.circleTop]} />
-          <View style={[styles.circle, styles.circleBottom]} />
+        <View style={[styles.profile, { backgroundColor: colors.black }]}>
 
           <View style={styles.avatarRing}>
             <Avatar name={user.name} id={user.id} size={72} />
@@ -108,7 +99,7 @@ export default function ProfileScreen() {
             {user.email ? <Text style={styles.phone}>{user.email}</Text> : null}
             {rating ? <MyRating rating={rating} /> : null}
           </View>
-        </LinearGradient>
+        </View>
       </View>
 
       <View style={styles.stats}>
@@ -136,21 +127,16 @@ export default function ProfileScreen() {
         <Text style={styles.sectionTitle}>{t("Как работает SubShare")}</Text>
         {STEPS.map((step, index) => (
           <View key={step} style={styles.step}>
-            <LinearGradient
-              colors={[colors.sapphire, colors.violet]}
-              start={{ x: 0, y: 0 }}
-              end={{ x: 1, y: 1 }}
-              style={styles.stepNumber}
-            >
+            <View style={[styles.stepNumber, { backgroundColor: colors.black }]}>
               <Text style={styles.stepNumberText}>{index + 1}</Text>
-            </LinearGradient>
+            </View>
             <Text style={styles.stepText}>{t(step)}</Text>
           </View>
         ))}
       </Card>
 
       <View style={styles.note}>
-        <Ionicons name="shield-checkmark-outline" size={22} color={colors.sapphire} />
+        <Ionicons name="shield-checkmark-outline" size={22} color={colors.black} />
         <Text style={styles.noteText}>
           {t("Деньги через SubShare не проходят — приложение считает доли и показывает, какие из них уже оплачены. Оплата прямо в приложении появится после подключения платёжной системы.")}
         </Text>
@@ -172,6 +158,7 @@ export default function ProfileScreen() {
           title={t("Политика конфиденциальности")}
           onPress={() => router.push("/privacy")}
         />
+        <LinkRow icon="star-outline" title={t("Оставить отзыв")} onPress={() => router.push("/feedback")} />
         <LinkRow
           icon="chatbubble-ellipses-outline"
           title={t("Написать в поддержку")}
@@ -229,7 +216,7 @@ function LinkRow({ icon, title, onPress }) {
       accessibilityRole="link"
       style={({ pressed }) => [styles.linkRow, pressed && styles.linkPressed]}
     >
-      <Ionicons name={icon} size={20} color={colors.sapphire} />
+      <Ionicons name={icon} size={20} color={colors.black} />
       <Text style={styles.linkText}>{title}</Text>
       <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
     </Pressable>
@@ -237,12 +224,12 @@ function LinkRow({ icon, title, onPress }) {
 }
 
 // Плитка статистики: значок, крупное значение и подпись.
-// accent — тёмная и более широкая плитка с мятным числом (так выделена экономия)
+// accent — тёмная и более широкая плитка с белым числом (так выделена экономия)
 function StatTile({ icon, value, label, accent }) {
   return (
     <Card style={[styles.stat, accent && styles.statAccent]}>
       <View style={[styles.statIcon, accent && styles.statIconAccent]}>
-        <Ionicons name={icon} size={18} color={accent ? colors.mint : colors.sapphire} />
+        <Ionicons name={icon} size={18} color={accent ? colors.white : colors.black} />
       </View>
       {/* Значение всегда в одну строку, размер шрифта подбирает valueFontSize.
           adjustsFontSizeToFit — запас для совсем узких телефонов (в браузере не работает) */}
@@ -274,11 +261,11 @@ function valueFontSize(value) {
 const styles = StyleSheet.create({
   title: { fontFamily: fonts.heading, fontSize: 26, color: colors.text },
 
-  // Тень — на внешнем блоке, потому что градиент обрезает всё за своими краями
+  // Тень — на внешнем блоке, потому что карточка обрезает всё за своими краями
   // (overflow: "hidden" — чтобы круги не вылезали)
   profileShadow: {
     borderRadius: radius.l,
-    boxShadow: "0px 14px 30px rgba(57, 89, 191, 0.3)",
+    boxShadow: "0px 14px 30px rgba(17, 17, 17, 0.18)",
   },
   profile: {
     flexDirection: "row",
@@ -288,26 +275,11 @@ const styles = StyleSheet.create({
     borderRadius: radius.l,
     overflow: "hidden",
   },
-  circle: { position: "absolute", borderRadius: radius.round },
-  circleTop: {
-    width: 180,
-    height: 180,
-    top: -80,
-    right: -50,
-    backgroundColor: "rgba(255, 255, 255, 0.1)",
-  },
-  circleBottom: {
-    width: 110,
-    height: 110,
-    bottom: -50,
-    right: 40,
-    backgroundColor: "rgba(53, 218, 185, 0.2)",
-  },
   avatarRing: { padding: 3, borderRadius: radius.round, backgroundColor: colors.white },
   profileInfo: { flex: 1, gap: 4 },
   // Имя — шрифтом Onest, а не Unbounded: в Unbounded нет казахских букв (Ә, Қ, Ұ…)
   name: { fontFamily: fonts.bold, fontSize: 22, color: colors.white },
-  phone: { fontFamily: fonts.medium, fontSize: 15, color: colors.lavender },
+  phone: { fontFamily: fonts.medium, fontSize: 15, color: colors.silver },
   rating: {
     flexDirection: "row",
     alignItems: "center",
@@ -317,14 +289,14 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     paddingHorizontal: 10,
     borderRadius: radius.round,
-    backgroundColor: "rgba(16, 23, 39, 0.22)",
+    backgroundColor: "rgba(255, 255, 255, 0.12)",
   },
   ratingText: { fontFamily: fonts.semibold, fontSize: 13.5, color: colors.white },
 
   stats: { flexDirection: "row", gap: 12 },
   stat: { flex: 1, gap: 4 },
   // Экономия шире плитки «Группы» (1,5 : 1) — в ней длинная сумма, а там одна цифра
-  statAccent: { flex: 1.5, backgroundColor: colors.midnight },
+  statAccent: { flex: 1.5, backgroundColor: colors.black },
   statIcon: {
     width: 36,
     height: 36,
@@ -332,13 +304,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 6,
-    backgroundColor: "rgba(57, 89, 191, 0.1)",
+    backgroundColor: "rgba(17, 17, 17, 0.06)",
   },
-  statIconAccent: { backgroundColor: "rgba(53, 218, 185, 0.16)" },
+  statIconAccent: { backgroundColor: "rgba(255, 255, 255, 0.12)" },
   statValue: { fontFamily: fonts.heading, color: colors.text }, // размер — в valueFontSize
-  statValueAccent: { color: colors.mint },
+  statValueAccent: { color: colors.white },
   statLabel: { fontFamily: fonts.regular, fontSize: 13, color: colors.textMuted },
-  statLabelAccent: { color: colors.lavender },
+  statLabelAccent: { color: colors.silver },
 
   reloadError: {
     flexDirection: "row",
@@ -388,7 +360,7 @@ const styles = StyleSheet.create({
     gap: 12,
     padding: 16,
     borderRadius: radius.l,
-    backgroundColor: "rgba(195, 206, 250, 0.45)",
+    backgroundColor: "rgba(17, 17, 17, 0.06)",
   },
   noteText: { flex: 1, fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.text },
 

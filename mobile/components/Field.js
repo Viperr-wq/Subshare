@@ -152,7 +152,7 @@ const styles = StyleSheet.create({
     outlineStyle: "none",
   },
   eye: { alignSelf: "stretch", justifyContent: "center", paddingHorizontal: 14 },
-  focused: { borderColor: colors.sapphire },
+  focused: { borderColor: colors.black },
   invalid: { borderColor: colors.overdue },
   error: { fontFamily: fonts.regular, fontSize: 13, color: "#D63C3C" },
   hint: { fontFamily: fonts.regular, fontSize: 13, color: colors.textMuted },

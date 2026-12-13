@@ -5,7 +5,8 @@ import { StyleSheet, Text, View } from "react-native";
 import { initials } from "../lib/format";
 import { colors, fonts } from "../lib/theme";
 
-const PALETTE = [colors.sapphire, colors.violet, colors.blue, "#1FB89A", "#E58A3A", "#D9568B"];
+// Бренд чёрно-белый: аватарки — оттенки серого, белая буква на них хорошо читается
+const PALETTE = ["#111111", "#3A3A3A", "#5A5A5A", "#262626", "#4A4A4A", "#6A6A6A"];
 
 // Цвет человека — тот же, что у его кружка (в чате им же написано его имя)
 export function avatarColor(id = 0) {

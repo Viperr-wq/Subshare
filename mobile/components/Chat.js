@@ -87,7 +87,7 @@ export function ChatInput({ value, onChange, onSend, sending, editing = null, re
     <View style={[styles.inputBar, { paddingBottom: keyboardShown ? 10 : Math.max(insets.bottom, 10) }]}>
       {banner ? (
         <View style={styles.banner}>
-          <Ionicons name={banner.icon} size={18} color={colors.sapphire} />
+          <Ionicons name={banner.icon} size={18} color={colors.black} />
           <View style={styles.bannerText}>
             <Text style={styles.bannerTitle} numberOfLines={1}>
               {banner.title}
@@ -187,7 +187,7 @@ export function PinnedBar({ message, onPress, onUnpin }) {
         accessibilityRole="button"
         style={({ pressed }) => [styles.pinnedMain, pressed && styles.pressed]}
       >
-        <Ionicons name="pin" size={18} color={colors.sapphire} />
+        <Ionicons name="pin" size={18} color={colors.black} />
         <View style={styles.bannerText}>
           <Text style={styles.bannerTitle}>{t("Закреплённое сообщение")}</Text>
           <Text style={styles.pinnedPreview} numberOfLines={1}>
@@ -272,7 +272,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     paddingHorizontal: 12,
     borderRadius: radius.round,
-    backgroundColor: "rgba(57, 89, 191, 0.1)",
+    backgroundColor: "rgba(17, 17, 17, 0.06)",
   },
   dayText: { fontFamily: fonts.medium, fontSize: 12.5, color: colors.textMuted },
 
@@ -293,12 +293,12 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     paddingHorizontal: 10,
     borderLeftWidth: 3,
-    borderLeftColor: colors.sapphire,
+    borderLeftColor: colors.black,
     borderRadius: 6,
     backgroundColor: colors.cloud,
   },
   bannerText: { flex: 1 },
-  bannerTitle: { fontFamily: fonts.semibold, fontSize: 13, color: colors.sapphire },
+  bannerTitle: { fontFamily: fonts.semibold, fontSize: 13, color: colors.black },
   bannerPreview: { fontFamily: fonts.regular, fontSize: 13.5, color: colors.textMuted },
 
   // Цитата в ответе. В своём (синем) сообщении — светлая
@@ -307,15 +307,15 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
     paddingHorizontal: 8,
     borderLeftWidth: 3,
-    borderLeftColor: colors.sapphire,
+    borderLeftColor: colors.black,
     borderRadius: 6,
-    backgroundColor: "rgba(57, 89, 191, 0.08)",
+    backgroundColor: "rgba(17, 17, 17, 0.08)",
   },
   quoteMine: { borderLeftColor: colors.white, backgroundColor: "rgba(255, 255, 255, 0.16)" },
-  quoteName: { fontFamily: fonts.semibold, fontSize: 13, color: colors.sapphire },
+  quoteName: { fontFamily: fonts.semibold, fontSize: 13, color: colors.black },
   quoteNameMine: { color: colors.white },
   quoteText: { fontFamily: fonts.regular, fontSize: 13.5, lineHeight: 18, color: colors.textMuted },
-  quoteTextMine: { color: colors.lavender },
+  quoteTextMine: { color: colors.silver },
   quoteDeleted: { fontStyle: "italic" },
 
   // Закреплённое сообщение вверху чата
@@ -352,7 +352,7 @@ const styles = StyleSheet.create({
     borderRadius: 22,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: colors.sapphire,
+    backgroundColor: colors.black,
   },
   sendDisabled: { opacity: 0.4 },
   pressed: { opacity: 0.75 },

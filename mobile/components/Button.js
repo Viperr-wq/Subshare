@@ -10,11 +10,11 @@ import { ActivityIndicator, Pressable, StyleSheet, Text } from "react-native";
 import { colors, fonts, radius } from "../lib/theme";
 
 const VARIANTS = {
-  primary: { background: colors.sapphire, text: colors.white },
-  secondary: { background: "#E1E7FB", text: colors.sapphire },
+  primary: { background: colors.black, text: colors.white },
+  secondary: { background: "#ECECEC", text: colors.black },
   danger: { background: "#FFE9E9", text: "#D63C3C" },
-  ghost: { background: "transparent", text: colors.sapphire },
-  light: { background: colors.white, text: colors.midnight },
+  ghost: { background: "transparent", text: colors.black },
+  light: { background: colors.white, text: colors.black },
 };
 
 export function Button({ title, onPress, variant = "primary", icon, disabled, small, style }) {

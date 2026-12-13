@@ -52,8 +52,8 @@ export function Screen({ children, safeTop = false, refreshing = false, onRefres
             <RefreshControl
               refreshing={refreshing}
               onRefresh={onRefresh}
-              tintColor={colors.sapphire}
-              colors={[colors.sapphire]}
+              tintColor={colors.black}
+              colors={[colors.black]}
             />
           ) : undefined
         }

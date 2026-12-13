@@ -22,7 +22,7 @@ const styles = StyleSheet.create({
     minHeight: 22,
     paddingHorizontal: 8,
     borderRadius: radius.round,
-    backgroundColor: colors.sapphire,
+    backgroundColor: colors.black,
   },
   text: { fontFamily: fonts.bold, fontSize: 12, color: colors.white },
 });

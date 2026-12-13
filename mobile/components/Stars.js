@@ -19,7 +19,7 @@ export function Stars({ value = 0, size = 16, onSelect, style }) {
           <Ionicons
             name={n <= value ? "star" : "star-outline"}
             size={size}
-            color={n <= value ? colors.star : colors.lavender}
+            color={n <= value ? colors.star : colors.silver}
           />
         );
         if (!onSelect) return <View key={n}>{star}</View>;

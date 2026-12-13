@@ -9,7 +9,7 @@ import { t } from "../lib/i18n";
 export function Loading() {
   return (
     <View style={styles.center}>
-      <ActivityIndicator size="large" color={colors.sapphire} />
+      <ActivityIndicator size="large" color={colors.black} />
       <Text style={styles.text}>{t("Загрузка…")}</Text>
     </View>
   );
@@ -32,7 +32,7 @@ export function EmptyState({ icon = "sparkles-outline", title, text, action }) {
   return (
     <View style={styles.empty}>
       <View style={styles.iconCircle}>
-        <Ionicons name={icon} size={30} color={colors.sapphire} />
+        <Ionicons name={icon} size={30} color={colors.black} />
       </View>
       <Text style={styles.title}>{title}</Text>
       {text ? <Text style={styles.hint}>{text}</Text> : null}
@@ -55,7 +55,7 @@ const styles = StyleSheet.create({
     width: 64,
     height: 64,
     borderRadius: 32,
-    backgroundColor: "#E1E7FB",
+    backgroundColor: "#ECECEC",
     alignItems: "center",
     justifyContent: "center",
     marginBottom: 4,

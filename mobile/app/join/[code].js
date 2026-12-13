@@ -121,7 +121,7 @@ const styles = StyleSheet.create({
   meta: { fontFamily: fonts.regular, fontSize: 14, lineHeight: 20, color: colors.textMuted, textAlign: "center" },
   shareCard: { alignItems: "center", gap: 6 },
   shareLabel: { fontFamily: fonts.medium, fontSize: 14, color: colors.textMuted },
-  share: { fontFamily: fonts.heading, fontSize: 28, color: colors.sapphire },
+  share: { fontFamily: fonts.heading, fontSize: 28, color: colors.black },
   perMonth: { fontFamily: fonts.medium, fontSize: 15, color: colors.textMuted },
   errorNote: {
     flexDirection: "row",

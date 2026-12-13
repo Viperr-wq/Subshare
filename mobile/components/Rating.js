@@ -10,7 +10,7 @@ import { colors, fonts } from "../lib/theme";
 export function Rating({ rating, count, style }) {
   return (
     <View style={[styles.row, style]}>
-      <Ionicons name="star" size={14} color={count ? colors.star : colors.lavender} />
+      <Ionicons name="star" size={14} color={count ? colors.star : colors.silver} />
       <Text style={styles.text}>
         {count
           ? `${formatRating(rating)} · ${count} ${plural(count, "оценка", "оценки", "оценок")}`

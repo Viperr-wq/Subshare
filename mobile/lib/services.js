@@ -12,7 +12,7 @@ export const SERVICES = [
 ];
 
 // Значок для своей подписки, которой нет в списке
-export const OTHER_SERVICE = { name: "Другое", color: colors.sapphire, maxMembers: 4 };
+export const OTHER_SERVICE = { name: "Другое", color: colors.black, maxMembers: 4 };
 
 // Находит подписку из списка по названию (без учёта регистра). Нет в списке — null.
 export function findService(serviceName) {
