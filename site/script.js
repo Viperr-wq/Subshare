@@ -17,7 +17,7 @@ const LANGUAGES = ["ru", "kk", "en"];
 // ---------- Google Analytics ----------
 // Идентификатор потока GA4 вида G-XXXXXXXXXX — как его получить, написано в DEPLOY.md (шаг 11).
 // Пока он пустой, аналитика выключена. На своём компьютере и на странице статистики она не работает.
-const GA_ID = "";
+const GA_ID = "G-KMZ7EYF8B0";
 const TRACKING = Boolean(GA_ID) && !LOCAL && !location.pathname.endsWith("admin.html");
 
 window.dataLayer = window.dataLayer || [];
