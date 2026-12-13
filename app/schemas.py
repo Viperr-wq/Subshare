@@ -531,7 +531,7 @@ class AppAccessOut(BaseModel):
     kaspi_name: str | None = Field(description="Имя получателя — его покажет банк при переводе")
     paid_until: date | None = Field(description="До какого дня оплачено. None — ещё не платили")
     waiting: bool = Field(description="Последний перевод команда ещё не проверила")
-    can_download: bool = Field(description="Можно скачивать: оплачено или оплата выключена")
+    can_download: bool = Field(description="Можно скачивать: команда подтвердила оплату или оплата выключена")
 
 
 # ---------- Отзывы ----------

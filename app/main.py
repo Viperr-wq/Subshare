@@ -62,7 +62,8 @@ ADMIN_PHONES = {
     phone for phone in map(normalize_phone, os.getenv("ADMIN_PHONES", "").split(",")) if phone
 }
 # Приложение для Android платное: человек переводит APP_PRICE ₸ на Kaspi по номеру KASPI_PHONE
-# и отмечает перевод на сайте — тогда скачивает APK. Команда проверяет переводы на admin.html.
+# и отмечает перевод на сайте. Команда проверяет переводы на admin.html — после подтверждения
+# человек может скачать APK.
 # Номер не задан (на компьютере) — оплата выключена и APK скачивается бесплатно.
 # На Render задаются в Environment; KASPI_NAME — имя получателя, его покажет банк при переводе
 KASPI_PHONE = normalize_phone(os.getenv("KASPI_PHONE", "")) or ""
@@ -608,9 +609,9 @@ APP_MESSAGES = {
         "Check Kaspi and confirm it on {url}",
     ),
     "confirmed": (
-        "SubShare: оплата получена — спасибо! Приложение для Android оплачено до {date}.",
-        "SubShare: төлем алынды — рақмет! Android қосымшасы {date} дейін төленді.",
-        "SubShare: payment received — thank you! The Android app is paid until {date}.",
+        "SubShare: оплата получена — спасибо! Приложение для Android оплачено до {date}. Скачать: {url}",
+        "SubShare: төлем алынды — рақмет! Android қосымшасы {date} дейін төленді. Жүктеу: {url}",
+        "SubShare: payment received — thank you! The Android app is paid until {date}. Download: {url}",
     ),
     "rejected": (
         "SubShare: мы не нашли ваш перевод {amount} за приложение. "
@@ -670,16 +671,21 @@ def app_paid_until(db: Session, user: models.User) -> date | None:
 
 
 def app_access(db: Session, user: models.User) -> schemas.AppAccessOut:
-    """Оплачено ли приложение. Отмеченный, но ещё не проверенный перевод тоже считается:
-    скачать можно сразу, а команда проверит перевод позже."""
+    """Оплачено ли приложение. Скачивать можно только по переводу, который команда
+    подтвердила на admin.html; отмеченный, но не проверенный перевод — ещё нет."""
     paid_until = app_paid_until(db, user)
+    confirmed_until = db.scalar(
+        select(func.max(models.AppPayment.paid_until))
+        .where(models.AppPayment.user_id == user.id)
+        .where(models.AppPayment.status == models.APP_PAYMENT_PAID)
+    )
     waiting = db.scalar(
         select(func.count())
         .select_from(models.AppPayment)
         .where(models.AppPayment.user_id == user.id)
         .where(models.AppPayment.status == models.APP_PAYMENT_SENT)
     )
-    paid = paid_until is not None and paid_until >= today_kz()
+    paid = confirmed_until is not None and confirmed_until >= today_kz()
     return schemas.AppAccessOut(
         enabled=bool(KASPI_PHONE),
         price=APP_PRICE,
@@ -3304,7 +3310,7 @@ def get_app_access(user: models.User = Depends(get_current_user), db: Session = 
     summary="Я перевёл деньги за приложение",
     description=(
         "Человек перевёл цену месяца на Kaspi по номеру из GET /me/app-access и отмечает это здесь. "
-        "Скачать APK можно сразу, а команда проверит перевод и подтвердит его на admin.html. "
+        "Скачать APK можно, когда команда проверит перевод и подтвердит его на admin.html. "
         "Каждая оплата — ещё 30 дней: продление начинается с конца прошлой оплаты."
     ),
 )

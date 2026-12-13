@@ -1343,9 +1343,9 @@ def test_pay_for_app_by_kaspi(client, bot, paid_app):
     assert (access["kaspi_phone"], access["kaspi_name"]) == (KASPI, "Ержан Т.")
     assert access["can_download"] is False
 
-    # «Я перевёл» — скачивать можно сразу, а команде пишет бот
+    # «Я перевёл» — команде пишет бот, но скачать можно только после её подтверждения
     access = client.post("/me/app-access/sent", headers=person["auth"]).json()
-    assert (access["can_download"], access["waiting"], access["paid_until"]) == (True, True, "2026-12-31")
+    assert (access["can_download"], access["waiting"], access["paid_until"]) == (False, True, "2026-12-31")
     assert "490 ₸ от Данияр" in texts_to(bot, tg_id(TEAM_PHONE))[-1]
     # Пока команда не проверила перевод, второй отметить нельзя
     assert client.post("/me/app-access/sent", headers=person["auth"]).status_code == 409
@@ -1357,12 +1357,14 @@ def test_pay_for_app_by_kaspi(client, bot, paid_app):
     assert client.post(confirm_url, headers=person["auth"]).status_code == 403
     assert client.post(confirm_url, headers=team["auth"]).json()["status"] == "paid"
     assert "оплата получена" in texts_to(bot, tg_id(person["phone"]))[-1]
+    assert client.get("/me/app-access", headers=person["auth"]).json()["can_download"] is True
     stats = client.get("/admin/app-payments", headers=team["auth"]).json()
     assert (stats["paid_count"], stats["paid_total"], stats["payers"], stats["waiting"]) == (1, 490, 1, 0)
 
     # Продлил раньше срока — новый месяц начнётся, когда кончится старый
+    # и скачивать можно и дальше: прошлый месяц уже подтверждён
     access = client.post("/me/app-access/sent", headers=person["auth"]).json()
-    assert access["paid_until"] == "2027-01-30"
+    assert (access["paid_until"], access["can_download"]) == ("2027-01-30", True)
 
 
 def test_app_payment_not_found_in_kaspi(client, bot, paid_app):
@@ -1378,7 +1380,7 @@ def test_app_payment_not_found_in_kaspi(client, bot, paid_app):
     # Дни не засчитались, но перевод можно отметить снова
     access = client.get("/me/app-access", headers=person["auth"]).json()
     assert (access["can_download"], access["paid_until"], access["waiting"]) == (False, None, False)
-    assert client.post("/me/app-access/sent", headers=person["auth"]).json()["can_download"] is True
+    assert client.post("/me/app-access/sent", headers=person["auth"]).json()["waiting"] is True
 
 
 def test_everyone_pays_for_app(client, paid_app):
@@ -1387,7 +1389,7 @@ def test_everyone_pays_for_app(client, paid_app):
     access = client.get("/me/app-access", headers=person["auth"]).json()
     assert "free" not in access
     assert (access["enabled"], access["can_download"], access["paid_until"]) == (True, False, None)
-    assert client.post("/me/app-access/sent", headers=person["auth"]).json()["can_download"] is True
+    assert client.post("/me/app-access/sent", headers=person["auth"]).json()["can_download"] is False
 
 
 def test_daily_reminds_to_renew_app(client, monkeypatch, bot, paid_app):
