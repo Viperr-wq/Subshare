@@ -269,7 +269,9 @@ function showQr(url) {
 }
 
 if (dialog) {
-  dialog.querySelector("[data-close]").addEventListener("click", () => dialog.close());
+  for (const button of dialog.querySelectorAll("[data-close]")) {
+    button.addEventListener("click", () => dialog.close());
+  }
   // Щелчок по затемнению вокруг окна тоже закрывает его
   dialog.addEventListener("click", (event) => {
     if (event.target === dialog) dialog.close();
@@ -402,7 +404,8 @@ if (emailForm) {
 
 // ---------- Оплата приложения для Android ----------
 // Приложение для Android платное: человек переводит цену месяца команде на Kaspi по номеру
-// и нажимает «Я перевёл» — скачивание начинается сразу, а команда проверяет перевод на admin.html.
+// и нажимает «Я перевёл». Команда проверяет перевод на admin.html, и только после её
+// подтверждения сервер разрешает скачать APK (can_download).
 // Оплата привязана к аккаунту, поэтому сначала нужно войти. На сервере не задан номер
 // (KASPI_PHONE, на своём компьютере) — оплата выключена и APK скачивается сразу.
 
@@ -451,7 +454,9 @@ function showAccessStatus() {
   const status = document.getElementById("access-status");
   if (!status || !access) return;
   let text = "";
-  if (access.enabled && access.paid_until && access.waiting) {
+  if (access.enabled && access.waiting && !access.can_download) {
+    text = t("Ждём, когда команда подтвердит ваш перевод");
+  } else if (access.enabled && access.paid_until && access.waiting) {
     text = t("Оплачено до {date} · команда проверяет перевод", { date: formatDate(access.paid_until) });
   } else if (access.enabled && access.paid_until) {
     text = t("Оплачено до {date}", { date: formatDate(access.paid_until) });
@@ -497,6 +502,11 @@ async function startDownload(renew = false) {
   if (access.can_download && !renew) {
     dialog.close();
     downloadApk();
+    return;
+  }
+  // Перевод уже отмечен, но команда его ещё не подтвердила — второй отмечать не нужно
+  if (access.waiting) {
+    showStep("pay-waiting");
     return;
   }
   showPayment();
@@ -558,10 +568,8 @@ if (document.getElementById("pay-sent")) {
         transaction_id: `${getSession()?.user.id}-${access.paid_until}`,
         items: [{ item_name: "SubShare для Android, 1 месяц", price: access.price, quantity: 1 }],
       });
-      const date = formatDate(access.paid_until);
-      document.getElementById("paid-text").textContent = t("Оплачено до {date}. Скачивание началось — если нет, нажмите кнопку ниже.", { date });
-      showStep("paid");
-      downloadApk();
+      // Скачать можно будет, когда команда подтвердит перевод на admin.html
+      showStep("pay-waiting");
     })
   );
 

@@ -299,7 +299,7 @@
               <ol class="pay-steps">
                 <li data-t>Нажмите «Скачать APK» и войдите в аккаунт</li>
                 <li data-t>Переведите 490 ₸ на Kaspi по номеру, который покажет сайт</li>
-                <li data-t>Нажмите «Я перевёл» — скачивание начнётся сразу</li>
+                <li data-t>Нажмите «Я перевёл» — скачать можно, когда команда подтвердит перевод</li>
               </ol>
               <button type="button" class="btn btn-light" data-download data-t>Скачать APK</button>
               <!-- «Оплачено до …» и «Продлить» — для тех, кто вошёл (см. «Оплата приложения» в script.js) -->
@@ -527,16 +527,17 @@
         <p class="pay-phone"><b id="pay-phone"></b></p>
         <p class="pay-name" id="pay-name" hidden></p>
         <button type="button" class="btn btn-light btn-wide" id="pay-copy" data-t>Скопировать номер</button>
-        <p class="pay-next" data-t>Потом нажмите «Я перевёл» — скачивание начнётся сразу, а команда проверит перевод в течение дня.</p>
+        <p class="pay-next" data-t>Потом нажмите «Я перевёл». Команда проверит перевод в течение дня — после этого APK можно будет скачать.</p>
         <button type="button" class="btn btn-primary btn-wide" id="pay-sent" data-t>Я перевёл</button>
         <p class="form-error" id="pay-error" hidden></p>
       </div>
 
-      <div data-step="paid">
+      <!-- Перевод отмечен, но команда его ещё не подтвердила на admin.html — скачать пока нельзя -->
+      <div data-step="pay-waiting">
         <span class="done-icon" aria-hidden="true">✓</span>
         <h2 data-t>Спасибо!</h2>
-        <p id="paid-text"></p>
-        <a class="btn btn-primary btn-wide" data-apk href="#" data-t>Скачать APK</a>
+        <p data-t>Мы проверяем ваш перевод — обычно в течение дня. Когда подтвердим, напишем вам в Telegram, а здесь появится кнопка «Скачать APK».</p>
+        <button type="button" class="btn btn-light btn-wide" data-close data-t>Понятно</button>
       </div>
 
       <div data-step="error">

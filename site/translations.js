@@ -115,10 +115,12 @@ const TRANSLATIONS = {
   "Получатель: {name}": ["Алушы: {name}", "Recipient: {name}"],
   "Скопировать номер": ["Нөмірді көшіру", "Copy the number"],
   "Номер скопирован": ["Нөмір көшірілді", "Number copied"],
-  "Потом нажмите «Я перевёл» — скачивание начнётся сразу, а команда проверит перевод в течение дня.": ["Содан кейін «Аудардым» батырмасын басыңыз — жүктеу бірден басталады, ал команда аударымды бір күн ішінде тексереді.", "Then tap “I've sent it” — the download starts right away, and the team will check the transfer within a day."],
+  "Потом нажмите «Я перевёл». Команда проверит перевод в течение дня — после этого APK можно будет скачать.": ["Содан кейін «Аудардым» батырмасын басыңыз. Команда аударымды бір күн ішінде тексереді — содан кейін APK жүктеуге болады.", "Then tap “I've sent it”. The team will check the transfer within a day — after that you can download the APK."],
+  "Мы проверяем ваш перевод — обычно в течение дня. Когда подтвердим, напишем вам в Telegram, а здесь появится кнопка «Скачать APK».": ["Аударымыңызды тексеріп жатырмыз — әдетте бір күн ішінде. Растағанда Telegram-ға жазамыз, ал мұнда «APK жүктеу» батырмасы пайда болады.", "We're checking your transfer — usually within a day. Once we confirm it, we'll message you on Telegram, and the “Download APK” button will work here."],
+  "Понятно": ["Түсінікті", "Got it"],
+  "Ждём, когда команда подтвердит ваш перевод": ["Команда аударымыңызды растауын күтеміз", "Waiting for the team to confirm your transfer"],
   "Я перевёл": ["Аудардым", "I've sent it"],
   "Спасибо!": ["Рақмет!", "Thank you!"],
-  "Оплачено до {date}. Скачивание началось — если нет, нажмите кнопку ниже.": ["{date} дейін төленді. Жүктеу басталды — басталмаса, төмендегі батырманы басыңыз.", "Paid until {date}. The download has started — if not, tap the button below."],
 
   // Сайт, декабрь 2026: поиск людей, цена, отзыв
   "SubShare — найдите, с кем разделить подписку": ["SubShare — жазылымды кіммен бөлісетініңізді табыңыз", "SubShare — find people to share a subscription with"],
@@ -165,7 +167,7 @@ const TRANSLATIONS = {
   "в месяц": ["айына", "per month"],
   "Нажмите «Скачать APK» и войдите в аккаунт": ["«APK жүктеу» батырмасын басып, аккаунтқа кіріңіз", "Tap “Download APK” and sign in"],
   "Переведите 490 ₸ на Kaspi по номеру, который покажет сайт": ["Сайт көрсеткен нөмірге Kaspi арқылы 490 ₸ аударыңыз", "Send 490 ₸ via Kaspi to the number the website shows"],
-  "Нажмите «Я перевёл» — скачивание начнётся сразу": ["«Аудардым» батырмасын басыңыз — жүктеу бірден басталады", "Tap “I've sent it” — the download starts right away"],
+  "Нажмите «Я перевёл» — скачать можно, когда команда подтвердит перевод": ["«Аудардым» батырмасын басыңыз — команда аударымды растағанда жүктеуге болады", "Tap “I've sent it” — you can download once the team confirms the transfer"],
   "Приложения пока нет в Google Play — это установочный файл (APK). Если Android спросит, разрешите установку из браузера. Перевод команда проверяет в течение дня.": ["Қосымша әзірге Google Play-де жоқ — бұл орнату файлы (APK). Android сұраса, браузерден орнатуға рұқсат беріңіз. Аударымды команда бір күн ішінде тексереді.", "The app isn't on Google Play yet — this is an installation file (APK). If Android asks, allow installing from the browser. The team checks transfers within a day."],
   "Расскажите, что улучшить": ["Нені жақсарту керегін айтыңыз", "Tell us what to improve"],
   "Отзыв сразу приходит команде SubShare. Оставьте контакт, если хотите, чтобы мы ответили.": ["Пікір SubShare командасына бірден келеді. Жауап алғыңыз келсе, байланысыңызды қалдырыңыз.", "Your feedback goes straight to the SubShare team. Leave a contact if you'd like a reply."],

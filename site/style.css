@@ -991,7 +991,7 @@ details p {
 
 /* На шагах «Готово» и «Спасибо» вместо логотипа — галочка */
 .dialog:has([data-step="done"]:not([hidden])) .logo-big,
-.dialog:has([data-step="paid"]:not([hidden])) .logo-big {
+.dialog:has([data-step="pay-waiting"]:not([hidden])) .logo-big {
   display: none;
 }
 
