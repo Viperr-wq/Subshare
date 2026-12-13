@@ -529,7 +529,41 @@ class AppAccessOut(BaseModel):
     price: int = Field(description="Цена за месяц, ₸")
     kaspi_phone: str | None = Field(description="Номер, на который переводить (Kaspi или любой банк)")
     kaspi_name: str | None = Field(description="Имя получателя — его покажет банк при переводе")
-    free: bool = Field(description="Приложение вам бесплатно: аккаунт был до того, как оно стало платным")
     paid_until: date | None = Field(description="До какого дня оплачено. None — ещё не платили")
     waiting: bool = Field(description="Последний перевод команда ещё не проверила")
-    can_download: bool = Field(description="Можно скачивать: бесплатно или оплачено")
+    can_download: bool = Field(description="Можно скачивать: оплачено или оплата выключена")
+
+
+# ---------- Отзывы ----------
+
+
+class FeedbackIn(BaseModel):
+    """Отзыв о SubShare. На сайте его можно оставить и без входа."""
+
+    stars: int = Field(ge=1, le=5, description="Оценка от 1 до 5")
+    text: str = Field(default="", max_length=1000, description="Что понравилось и что улучшить")
+    contact: str = Field(
+        default="", max_length=100, description="Как ответить гостю сайта: почта, телефон или Telegram"
+    )
+    source: Literal["site", "app"] = Field(description="Где оставили отзыв: site — сайт, app — приложение")
+
+
+class FeedbackOut(BaseModel):
+    """Отзыв — для команды SubShare (admin.html)."""
+
+    id: int
+    stars: int
+    text: str
+    contact: str = Field(description="Контакт, который оставил гость сайта")
+    source: str = Field(description="site или app")
+    user_name: str | None = Field(description="Имя автора, если он вошёл в аккаунт")
+    user_phone: str | None
+    created_at: datetime
+
+
+class FeedbackListOut(BaseModel):
+    """Все отзывы: сколько их, средняя оценка и последние 200."""
+
+    count: int
+    average: float | None = Field(description="Средняя оценка, один знак после запятой. None — отзывов нет")
+    items: list[FeedbackOut]

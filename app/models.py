@@ -65,9 +65,6 @@ class User(Base):
     # (например, его только добавили в группу по номеру). BigInteger: id бывают больше 2 млрд.
     telegram_id: Mapped[int | None] = mapped_column(BigInteger, unique=True, default=None)
     language: Mapped[str] = mapped_column(String(2), default="ru")  # ru, kk или en
-    # True — приложение для Android человеку бесплатно: так у всех, кто зарегистрировался
-    # до того, как оно стало платным (на хостинге это проставила команда UPDATE, DEPLOY.md, шаг 8)
-    free_access: Mapped[bool] = mapped_column(default=False)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
 
     memberships: Mapped[list["Membership"]] = relationship(back_populates="user")
@@ -360,3 +357,24 @@ class Report(Base):
 
     from_user: Mapped["User"] = relationship(foreign_keys=[from_user_id])
     user: Mapped["User"] = relationship(foreign_keys=[user_id])
+
+
+class Feedback(Base):
+    """
+    Отзыв о SubShare: оценка от 1 до 5 и текст. Оставляют на сайте (можно и без входа)
+    или в приложении. Команда читает отзывы на странице admin.html, о новом ей пишет бот.
+    """
+
+    __tablename__ = "feedback"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    # Кто оставил. None — гость сайта, который не входил в аккаунт
+    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id"), default=None, index=True)
+    stars: Mapped[int]  # 1–5
+    text: Mapped[str] = mapped_column(String(1000), default="")
+    # Как ответить гостю (почта, телефон или Telegram) — если он сам это написал
+    contact: Mapped[str] = mapped_column(String(100), default="")
+    source: Mapped[str] = mapped_column(String(10))  # site или app
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
+
+    user: Mapped["User | None"] = relationship()

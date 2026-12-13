@@ -13,7 +13,7 @@ import hmac
 import os
 import threading
 from contextlib import asynccontextmanager
-from datetime import date, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from fastapi import BackgroundTasks, Depends, FastAPI, Header, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
@@ -88,7 +88,7 @@ app = FastAPI(
         "выполните `POST /login` (демо: +77010000001, пароль demo2026), скопируйте `token` "
         "из ответа, нажмите **Authorize** и вставьте его."
     ),
-    version="0.6.0",
+    version="0.7.0",
     lifespan=lifespan,
 )
 
@@ -109,6 +109,17 @@ async def use_request_language(request: Request, call_next):
     # Приложение присылает язык в заголовке Accept-Language — на нём и отвечаем
     current_language.set(pick_language(request.headers.get("accept-language")))
     return await call_next(request)
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    # Базовая защита: браузер не угадывает тип ответа по содержимому,
+    # не показывает API внутри чужих страниц и не передаёт адрес страницы дальше
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    return response
 
 
 @app.exception_handler(IntegrityError)
@@ -674,10 +685,9 @@ def app_access(db: Session, user: models.User) -> schemas.AppAccessOut:
         price=APP_PRICE,
         kaspi_phone=KASPI_PHONE or None,
         kaspi_name=KASPI_NAME or None,
-        free=user.free_access,
         paid_until=paid_until,
         waiting=waiting > 0,
-        can_download=not KASPI_PHONE or user.free_access or paid,
+        can_download=not KASPI_PHONE or paid,
     )
 
 
@@ -1607,7 +1617,7 @@ def update_me(
     description=(
         "Удаляет аккаунт насовсем: мои группы (вместе с их участниками, счетами и чатом), "
         "моё участие в чужих группах, мои счета, сообщения в чатах, оценки (и мои, и мне), "
-        "отметки об оплате приложения, анкеты, личные сообщения, блокировки и жалобы "
+        "отметки об оплате приложения, анкеты, отзывы, личные сообщения, блокировки и жалобы "
         "(и мои, и на меня) и все ключи входа."
     ),
 )
@@ -1619,7 +1629,7 @@ def delete_me(user: models.User = Depends(get_current_user), db: Session = Depen
     db.flush()
     tables = (
         models.Payment, models.Membership, models.Token, models.LoginRequest, models.Message,
-        models.AppPayment, models.Listing,
+        models.AppPayment, models.Listing, models.Feedback,
     )
     for table in tables:
         db.execute(delete(table).where(table.user_id == user.id))
@@ -3304,13 +3314,13 @@ def mark_app_payment_sent(
     db: Session = Depends(get_db),
 ):
     access = app_access(db, user)
-    if not access.enabled or access.free:
+    if not access.enabled:
         raise HTTPException(
             status.HTTP_409_CONFLICT,
             tr(
-                "Платить не нужно — приложение для вас бесплатно",
-                "Төлеудің қажеті жоқ — қосымша сіз үшін тегін",
-                "No payment needed — the app is free for you",
+                "Платить не нужно — приложение сейчас бесплатное",
+                "Төлеудің қажеті жоқ — қосымша қазір тегін",
+                "No payment needed — the app is free right now",
             ),
         )
     if access.waiting:
@@ -3332,3 +3342,126 @@ def mark_app_payment_sent(
     db.refresh(payment)
     notify_team(tasks, db, payment)
     return app_access(db, user)
+
+
+# ---------- Отзывы ----------
+
+FEEDBACK_LIMIT = 5  # сколько отзывов в час можно оставить с одного аккаунта или адреса
+# Когда оставляли отзывы: ключ — аккаунт или IP-адрес. Счётчик живёт в памяти сервера
+# и обнуляется при перезапуске — для защиты от спама этого хватает
+feedback_times: dict[str, list[datetime]] = {}
+
+FEEDBACK_MESSAGE = (
+    "SubShare: новый отзыв {stars} от {name}:\n{text}\n\nВсе отзывы: {url}",
+    "SubShare: жаңа пікір {stars}, авторы — {name}:\n{text}\n\nБарлық пікірлер: {url}",
+    "SubShare: new feedback {stars} from {name}:\n{text}\n\nAll feedback: {url}",
+)
+
+
+def client_ip(request: Request) -> str:
+    """IP-адрес того, кто прислал запрос. На Render запрос приходит через прокси,
+    и настоящий адрес — первый в заголовке X-Forwarded-For."""
+    forwarded = request.headers.get("x-forwarded-for", "").split(",")[0].strip()
+    return forwarded or (request.client.host if request.client else "")
+
+
+def too_many_feedbacks(key: str) -> bool:
+    """True — за последний час с этого аккаунта или адреса уже было FEEDBACK_LIMIT отзывов."""
+    hour_ago = utcnow() - timedelta(hours=1)
+    recent = [moment for moment in feedback_times.get(key, []) if moment > hour_ago]
+    if len(recent) >= FEEDBACK_LIMIT:
+        feedback_times[key] = recent
+        return True
+    feedback_times[key] = recent + [utcnow()]
+    return False
+
+
+@app.post(
+    "/feedback",
+    status_code=status.HTTP_204_NO_CONTENT,
+    tags=["Отзывы"],
+    summary="Оставить отзыв о SubShare",
+    description=(
+        "Работает и без входа (форма на сайте). С ключом входа отзыв подписан именем автора. "
+        "Команде (ADMIN_PHONES) о новом отзыве пишет бот. "
+        "Не больше 5 отзывов в час с одного аккаунта или адреса (иначе 429)."
+    ),
+)
+def send_feedback(
+    data: schemas.FeedbackIn,
+    request: Request,
+    tasks: BackgroundTasks,
+    credentials: HTTPAuthorizationCredentials | None = Depends(bearer),
+    db: Session = Depends(get_db),
+):
+    # Вход не обязателен: есть действующий ключ — отзыв от этого человека, нет — от гостя
+    token = (
+        db.scalar(select(models.Token).where(models.Token.token_hash == hash_token(credentials.credentials)))
+        if credentials
+        else None
+    )
+    user = token.user if token else None
+    if too_many_feedbacks(f"user:{user.id}" if user else f"ip:{client_ip(request)}"):
+        raise HTTPException(
+            status.HTTP_429_TOO_MANY_REQUESTS,
+            tr(
+                "Слишком много отзывов подряд — попробуйте через час",
+                "Пікір тым көп болды — бір сағаттан кейін қайталап көріңіз",
+                "Too many reviews in a row — please try again in an hour",
+            ),
+        )
+    feedback = models.Feedback(
+        user_id=user.id if user else None,
+        stars=data.stars,
+        text=data.text.strip(),
+        contact=data.contact.strip(),
+        source=data.source,
+    )
+    db.add(feedback)
+    db.commit()
+    for person in team(db):
+        guest = tr("гость сайта", "сайт қонағы", "a website visitor", lang=person.language)
+        name = user.name if user else guest + (f" ({feedback.contact})" if feedback.contact else "")
+        text = tr(*FEEDBACK_MESSAGE, lang=person.language).format(
+            stars="★" * feedback.stars + "☆" * (5 - feedback.stars),
+            name=name,
+            text=feedback.text or "—",
+            url=f"{APP_URL}/admin.html",
+        )
+        send_to(tasks, person, text)  # без темы: команде — только в Telegram
+
+
+@app.get(
+    "/admin/feedback",
+    response_model=schemas.FeedbackListOut,
+    tags=["Команда"],
+    summary="Отзывы о SubShare",
+    description="Сколько отзывов, средняя оценка и последние 200, новые сверху. Только для номеров из ADMIN_PHONES.",
+)
+def admin_feedback(user: models.User = Depends(get_current_user), db: Session = Depends(get_db)):
+    check_admin(user)
+    count, average = db.execute(select(func.count(), func.avg(models.Feedback.stars))).one()
+    items = db.scalars(
+        select(models.Feedback)
+        .options(selectinload(models.Feedback.user))
+        .order_by(models.Feedback.id.desc())
+        .limit(200)
+    ).all()
+    return schemas.FeedbackListOut(
+        count=count,
+        average=round(float(average), 1) if average is not None else None,
+        items=[
+            schemas.FeedbackOut(
+                id=f.id,
+                stars=f.stars,
+                text=f.text,
+                contact=f.contact,
+                source=f.source,
+                user_name=f.user.name if f.user else None,
+                user_phone=f.user.phone if f.user else None,
+                # Время UTC — с поясом: страница покажет его по часам компьютера
+                created_at=f.created_at.replace(microsecond=0, tzinfo=timezone.utc),
+            )
+            for f in items
+        ],
+    )

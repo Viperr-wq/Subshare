@@ -1381,14 +1381,13 @@ def test_app_payment_not_found_in_kaspi(client, bot, paid_app):
     assert client.post("/me/app-access/sent", headers=person["auth"]).json()["can_download"] is True
 
 
-def test_old_accounts_get_app_free(client, new_session, paid_app):
+def test_everyone_pays_for_app(client, paid_app):
+    # С 13.12.2026 платят все — и те, у кого аккаунт был до появления оплаты
     person = make_user(client, "Аружан", "+77010000001")
-    with new_session() as db:  # как команда UPDATE users SET free_access = TRUE на хостинге
-        db.get(models.User, person["id"]).free_access = True
-        db.commit()
     access = client.get("/me/app-access", headers=person["auth"]).json()
-    assert (access["free"], access["can_download"]) == (True, True)
-    assert client.post("/me/app-access/sent", headers=person["auth"]).status_code == 409
+    assert "free" not in access
+    assert (access["enabled"], access["can_download"], access["paid_until"]) == (True, False, None)
+    assert client.post("/me/app-access/sent", headers=person["auth"]).json()["can_download"] is True
 
 
 def test_daily_reminds_to_renew_app(client, monkeypatch, bot, paid_app):
@@ -1771,3 +1770,50 @@ def test_delete_account_with_listings_and_chats(client, new_session):
     for model in (models.DirectMessage, models.Block, models.Report):
         assert count_rows(new_session, model) == 0
     assert count_rows(new_session, models.Listing) == 1  # анкета второго человека осталась
+
+
+# ---------- Отзывы ----------
+
+
+def test_feedback_from_guest_and_user(client, bot, monkeypatch):
+    monkeypatch.setattr("app.main.ADMIN_PHONES", {TEAM_PHONE})
+    monkeypatch.setattr("app.main.feedback_times", {})
+    team = make_user(client, "Команда", TEAM_PHONE)
+    person = make_user(client, "Данияр", "+77010000002")
+
+    # Гость сайта оставляет отзыв без входа — команде пишет бот
+    guest = {"stars": 5, "text": "Удобно искать людей", "contact": "@daniyar", "source": "site"}
+    assert client.post("/feedback", json=guest).status_code == 204
+    assert "★★★★★ от гость сайта (@daniyar)" in texts_to(bot, tg_id(TEAM_PHONE))[-1]
+    # Из приложения — с именем автора
+    mine = {"stars": 3, "text": "Добавьте тёмную тему", "source": "app"}
+    assert client.post("/feedback", json=mine, headers=person["auth"]).status_code == 204
+    assert "★★★☆☆ от Данияр" in texts_to(bot, tg_id(TEAM_PHONE))[-1]
+    # Оценка — только от 1 до 5
+    assert client.post("/feedback", json={"stars": 6, "source": "site"}).status_code == 422
+
+    # Отзывы видит только команда: сколько их, средняя оценка, новые сверху
+    assert client.get("/admin/feedback", headers=person["auth"]).status_code == 403
+    data = client.get("/admin/feedback", headers=team["auth"]).json()
+    assert (data["count"], data["average"]) == (2, 4.0)
+    assert [(f["stars"], f["user_name"], f["contact"]) for f in data["items"]] == [
+        (3, "Данияр", ""),
+        (5, None, "@daniyar"),
+    ]
+
+    # Удалил аккаунт — его отзыв удалился, а отзыв гостя остался
+    assert client.delete("/me", headers=person["auth"]).status_code == 204
+    assert client.get("/admin/feedback", headers=team["auth"]).json()["count"] == 1
+
+
+def test_feedback_spam_limit(client, monkeypatch):
+    monkeypatch.setattr("app.main.feedback_times", {})
+    for _ in range(5):
+        assert client.post("/feedback", json={"stars": 4, "source": "site"}).status_code == 204
+    assert client.post("/feedback", json={"stars": 4, "source": "site"}).status_code == 429
+
+
+def test_security_headers(client):
+    headers = client.get("/pricing").headers
+    assert headers["X-Content-Type-Options"] == "nosniff"
+    assert headers["X-Frame-Options"] == "DENY"
